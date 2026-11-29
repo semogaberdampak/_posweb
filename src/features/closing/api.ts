@@ -18,6 +18,10 @@ export type DaySummary = {
   changed_after_close: boolean
 }
 
+export type CashierDay = {
+  cashier_id: string; cashier_name: string; count: number
+  total: number; cash_total: number; void_count: number; void_total: number
+}
 export type DayClosingStatus = {
   date: string; branch_id: string; branch_name: string
   count: number; net: number; void_count: number
@@ -41,6 +45,13 @@ export async function fetchDaySummary(branchId: string, date: string): Promise<D
   const { data, error } = await supabase.rpc('daily_close_summary', { p_branch: branchId, p_date: date })
   if (error) throw new Error(msg(error.message))
   return data as DaySummary
+}
+
+/** Rincian per kasir untuk satu hari (membantu menemukan selisih uang di cabang dengan 2 kasir). */
+export async function fetchCashierDay(branchId: string, date: string): Promise<CashierDay[]> {
+  const { data, error } = await supabase.rpc('closing_by_cashier', { p_branch: branchId, p_date: date })
+  if (error) throw new Error(msg(error.message))
+  return (data ?? []) as CashierDay[]
 }
 
 /** Menutup hari: server menghitung ulang seluruh angka dari tabel sales lalu menyimpan snapshot. */

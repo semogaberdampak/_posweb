@@ -381,6 +381,107 @@ const k2id = (await q(`select id from kbs_members where code='K2'`))[0].id
 console.log('MEMBER KBS: toko yang dipakai cabang tidak dihapus   :', await (async () => { try { await as(5, `select kbs_member_delete('${k2id}')`); return 'BISA DIHAPUS' } catch (e) { return 'ERR: ' + e.message } })())
 console.log('MEMBER KBS: tercatat di audit log                    :', (await q(`select count(*)::int n from audit_log where action in ('kbs_member.save','kbs_member.delete')`))[0].n >= 3)
 
+// ===== uji 030: halaman Cabang =====
+await run('030', sql('supabase/manual_migrations/030_branches_page.sql'))
+await run('030 ulang (idempoten)', sql('supabase/manual_migrations/030_branches_page.sql'))
+const brList = async (n) => { try { return (await as(n, `select branch_list(true) as r`))[0].r } catch (e) { return 'ERR: ' + e.message } }
+const brSave = async (n, id, code, name, short, pusat, active) => {
+  try { return (await as(n, `select branch_save(${id ? `'${id}'` : 'null'}, '${code}', '${name}', ${short ? `'${short}'` : 'null'}, ${pusat}, ${active}) as r`))[0].r } catch (e) { return 'ERR: ' + e.message }
+}
+console.log('CABANG: fitur branches tersedia                       :', (await q(`select 1 from features where key='branches'`)).length === 1)
+console.log('CABANG: superadmin punya hak penuh                    :', (await as(5, `select has_perm('branches','c') and has_perm('branches','r') and has_perm('branches','u') as p`))[0].p)
+console.log('CABANG: kasir tidak boleh membuka daftar              :', await brList(1))
+const bl = await brList(5)
+console.log('CABANG: daftar memuat cabang & jumlah pegawai/stok    :', Array.isArray(bl) && bl.some((b) => b.code === 'PUSAT') && typeof bl[0].staff === 'number' && typeof bl[0].stock_qty === 'number')
+const bNew = await brSave(5, null, 'baru', 'Takom Baru', 'TKB', false, true)
+console.log('CABANG: superadmin menambah (kode jadi kapital)       :', typeof bNew === 'string' && !bNew.startsWith('ERR') && (await q(`select code, short_name from branches where id='${bNew}'`))[0]?.code === 'BARU')
+console.log('CABANG: kode ganda ditolak                            :', String(await brSave(5, null, 'PUSAT', 'Nama Dua', null, false, true)).slice(0, 40))
+console.log('CABANG: kasir tidak boleh mengubah                    :', await brSave(1, bNew, 'BARU', 'Diubah Kasir', null, false, true))
+console.log('CABANG: cabang berstok tidak bisa dinonaktifkan       :', String(await brSave(5, cab1Id, 'CAB1', 'Cabang Satu', null, false, false)).slice(0, 60))
+console.log('CABANG: pusat tidak bisa dinonaktifkan                :', String(await brSave(5, pusatId, 'PUSAT', 'Kantor Pusat', null, true, false)).slice(0, 60))
+await q(`update stock set qty = 0 where branch_id = '${cab1Id}'`)
+console.log('CABANG: menonaktifkan cabang tanpa stok               :', (await brSave(5, cab1Id, 'CAB1', 'Cabang Satu', null, false, false)) === cab1Id && (await q(`select is_active from branches where id='${cab1Id}'`))[0].is_active === false)
+console.log('CABANG: ubah nama & singkatan                         :', (await brSave(5, bNew, 'BARU', 'Takom Baru Sekali', 'TKB1', false, true)) === bNew && (await q(`select short_name from branches where id='${bNew}'`))[0].short_name === 'TKB1')
+console.log('CABANG: kode tidak sah ditolak                        :', String(await brSave(5, bNew, 'ADA SPASI', 'X', null, false, true)).slice(0, 50))
+console.log('CABANG: pindah pusat (tetap satu pusat)               :', (await brSave(5, bNew, 'BARU', 'Takom Baru Sekali', 'TKB1', true, true)) === bNew && (await q(`select count(*)::int n from branches where is_pusat`))[0].n === 1)
+console.log('CABANG: tulis langsung tabel ditolak                  :', await (async () => { try { await as(5, `insert into branches(code,name) values ('X1','X')`); return 'BISA' } catch { return true } })())
+console.log('CABANG: tercatat di audit log                         :', (await q(`select count(*)::int n from audit_log where action='branch.save'`))[0].n >= 4)
+
+// ===== uji 031: halaman Riwayat Aktivitas =====
+await run('031', sql('supabase/manual_migrations/031_audit_page.sql'))
+await run('031 ulang (idempoten)', sql('supabase/manual_migrations/031_audit_page.sql'))
+const auditList = async (n, args = 'null, null, null, null, null, 200, 0') => {
+  try { return (await as(n, `select audit_list(${args}) as r`))[0].r } catch (e) { return 'ERR: ' + e.message }
+}
+console.log('RIWAYAT: kasir tidak boleh membuka                    :', await auditList(1))
+const au = await auditList(5)
+console.log('RIWAYAT: daftar + jumlah + pilihan aksi               :', au && Array.isArray(au.rows) && au.total >= au.rows.length && au.actions.includes('branch.save') && au.actions.includes('sale.create'))
+const auAction = await auditList(5, `null, null, 'branch.save', null, null, 200, 0`)
+console.log('RIWAYAT: filter jenis aksi                            :', auAction.rows.length > 0 && auAction.rows.every((r) => r.action === 'branch.save'))
+console.log('RIWAYAT: filter nama pelaku                           :', (await auditList(5, `null, null, null, 'Super', null, 200, 0`)).rows.length > 0)
+console.log('RIWAYAT: filter jenis data                            :', (await auditList(5, `null, null, null, null, 'branches', 200, 0`)).rows.every((r) => r.entity === 'branches'))
+console.log('RIWAYAT: pelaku ditampilkan dengan nama               :', (await auditList(5, `null, null, 'branch.save', null, null, 200, 0`)).rows[0]?.actor_name === 'Super')
+console.log('RIWAYAT: rentang terbalik ditolak                     :', await auditList(5, `'2026-11-19', '2026-11-10', null, null, null, 200, 0`))
+console.log('RIWAYAT: rentang > 366 hari ditolak                   :', await auditList(5, `'2024-01-01', '2026-11-19', null, null, null, 200, 0`))
+console.log('RIWAYAT: tanggal masa depan ditolak                   :', await auditList(5, `null, '2099-01-01', null, null, null, 200, 0`))
+console.log('RIWAYAT: isi audit tidak bisa diubah/ditambah         :', await (async () => { try { await as(5, `insert into audit_log(action) values ('palsu')`); return 'BISA' } catch { return true } })())
+
+// ===== uji 032: rekap per kasir =====
+await run('032', sql('supabase/manual_migrations/032_recap_by_cashier.sql'))
+await run('032 ulang (idempoten)', sql('supabase/manual_migrations/032_recap_by_cashier.sql'))
+const WIB = `(now() at time zone 'Asia/Jakarta')::date`
+const csh = async (n, sql) => { try { return (await as(n, sql))[0].r } catch (e) { return 'ERR: ' + e.message } }
+const cshDay = await csh(1, `select sales_by_cashier(${WIB} - 1, ${WIB}) as r`)
+console.log('KASIR-REKAP: kasir membaca rekap cabangnya             :', Array.isArray(cshDay) && cshDay.length > 0 && typeof cshDay[0].cash_total === 'number', JSON.stringify(cshDay))
+console.log('KASIR-REKAP: nama kasir & jumlah transaksi terisi      :', cshDay[0]?.cashier_name === 'Kasir' && cshDay[0]?.count > 0)
+const recapTot = (await q(`select coalesce(sum(total),0) t from sales
+  where status='completed' and branch_id = (select id from branches where code='PUSAT')
+    and created_at >= ((${WIB} - 1)::timestamp at time zone 'Asia/Jakarta')
+    and created_at < ((${WIB} + 1)::timestamp at time zone 'Asia/Jakarta')`))[0].t
+console.log('KASIR-REKAP: total per kasir = total transaksi         :', Number(cshDay.reduce((a, x) => a + Number(x.total), 0)) === Number(recapTot))
+console.log('KASIR-REKAP: cabang lain ditolak                      :', await csh(1, `select sales_by_cashier(${WIB} - 1, ${WIB}, '${cab1Id}') as r`))
+console.log('KASIR-REKAP: rentang terbalik ditolak                 :', await csh(5, `select sales_by_cashier(${WIB}, ${WIB} - 5, null) as r`))
+console.log('KASIR-REKAP: rentang > 366 hari ditolak               :', await csh(5, `select sales_by_cashier(date '2020-01-01', ${WIB}, null) as r`))
+const cshClose = await csh(1, `select closing_by_cashier(null, ${WIB}) as r`)
+console.log('KASIR-REKAP: tutup kasir melihat rincian per kasir     :', Array.isArray(cshClose) && cshClose.length > 0 && cshClose[0].cashier_name === 'Kasir')
+console.log('KASIR-REKAP: tanggal masa depan ditolak               :', await csh(1, `select closing_by_cashier(null, ${WIB} + 1) as r`))
+console.log('KASIR-REKAP: kasir lain tidak bisa membaca cabang lain :', await csh(1, `select closing_by_cashier('${cab1Id}', ${WIB}) as r`))
+
+// ===== uji 033: purchase order =====
+await run('033', sql('supabase/manual_migrations/033_purchase_orders.sql'))
+await run('033 ulang (idempoten)', sql('supabase/manual_migrations/033_purchase_orders.sql'))
+const poList = async (n, status = null) => {
+  try { return (await as(n, `select po_list(${status ? `'${status}'` : 'null'}, 200) as r`))[0].r } catch (e) { return 'ERR: ' + e.message }
+}
+const poSaveT = async (n, id, branch, supplier, items) => {
+  const j = `'${JSON.stringify(items).replace(/'/g, "''")}'::jsonb`
+  try { return (await as(n, `select po_save(${id ? `'${id}'` : 'null'}, '${branch}', '${supplier}', null, null, ${j}) as r`))[0].r } catch (e) { return 'ERR: ' + e.message }
+}
+const poCall = async (n, sql) => { try { const v = (await as(n, sql))[0]?.r; return v === '' || v === null || v === undefined ? 'OK' : v } catch (e) { return 'ERR: ' + e.message } }
+const usedBranch = pusatId
+console.log('PO: kasir tidak boleh membuka daftar                  :', await poList(1))
+console.log('PO: pengadaan membuat PO (2 barang)                  :', typeof (await poSaveT(2, null, usedBranch, 'Penerbit Uji', [{ product_id: A, qty: 5, cost: 4000 }, { product_id: B, qty: 3, cost: 1500 }])) === 'string')
+const poRow = await q(`select id, po_no, status, supplier from purchase_orders order by created_at desc limit 1`)
+const poId = poRow[0].id
+console.log('PO: nomor & status draft                             :', /^PO-\d{6}-\d{4}$/.test(poRow[0].po_no) && poRow[0].status === 'draft')
+const poList2 = await poList(2)
+console.log('PO: daftar memuat barang & nilai                     :', poList2.length === 1 && poList2[0].item_count === 2 && poList2[0].total_qty === 8 && poList2[0].total_cost === 24500)
+console.log('PO: ubah draft (1 barang)                            :', (await poSaveT(2, poId, usedBranch, 'Penerbit Uji', [{ product_id: A, qty: 7, cost: 4000 }])) === poId && (await q(`select count(*)::int n from purchase_order_items where po_id='${poId}'`))[0].n === 1)
+console.log('PO: barang ganda ditolak                             :', String(await poSaveT(2, null, usedBranch, 'X', [{ product_id: A, qty: 1 }, { product_id: A, qty: 2 }])).slice(0, 40))
+const stockBefore = (await q(`select coalesce(qty,0)::int n from stock where branch_id='${usedBranch}' and product_id='${A}'`))[0]?.n ?? 0
+const costBefore = JSON.stringify((await q(`select attributes from product_costs where product_id='${A}'`))[0]?.attributes)
+console.log('PO: terima PO                                        :', (await poCall(2, `select po_receive('${poId}') as r`)).po_no ? 'OK' : 'GAGAL')
+const stockAfter = (await q(`select coalesce(qty,0)::int n from stock where branch_id='${usedBranch}' and product_id='${A}'`))[0]?.n ?? 0
+console.log('PO: stok bertambah sesuai jumlah PO (7)              :', stockAfter - stockBefore === 7)
+console.log('PO: harga beli TIDAK berubah                         :', JSON.stringify((await q(`select attributes from product_costs where product_id='${A}'`))[0]?.attributes) === costBefore)
+console.log('PO: tercatat di riwayat stok                         :', (await q(`select count(*)::int n from stock_movements where reason='receive' and product_id='${A}'`))[0].n >= 1)
+console.log('PO: terima dua kali ditolak                          :', String(await poCall(2, `select po_receive('${poId}') as r`)).slice(0, 40))
+console.log('PO: PO diterima tidak bisa diubah                    :', String(await poSaveT(2, poId, usedBranch, 'X', [{ product_id: A, qty: 1 }])).slice(0, 40))
+const po2 = await poSaveT(2, null, usedBranch, 'Batal Uji', [{ product_id: B, qty: 1 }])
+console.log('PO: batalkan draft                                   :', (await poCall(2, `select po_cancel('${po2}') as r`)) === 'OK' && (await q(`select status from purchase_orders where id='${po2}'`))[0].status === 'cancelled')
+console.log('PO: batalkan dua kali / terima batal ditolak         :', String(await poCall(2, `select po_receive('${po2}') as r`)).slice(0, 40))
+console.log('PO: tercatat di audit log                            :', (await q(`select count(*)::int n from audit_log where action in ('purchase.save','purchase.receive','purchase.cancel')`))[0].n >= 4)
+
 // status migrasi (dipakai juga untuk panduan pemilik)
 console.log('STATUS:', JSON.stringify(await q(`
  select '002' as migrasi, exists(select 1 from information_schema.columns where table_name='products' and column_name='author') as sudah
@@ -402,4 +503,8 @@ console.log('STATUS:', JSON.stringify(await q(`
  union all select '026', exists(select 1 from information_schema.columns where table_name='print_templates' and column_name='branch_id')
  union all select '027', to_regprocedure('public.store_member_save(uuid,boolean,text)') is not null
  union all select '028', pg_get_functiondef(to_regprocedure('public.create_sale(jsonb,text,payment_method,numeric,uuid,uuid)')::oid) like '%v_member_label := v_sm_name;%'
- union all select '029', exists(select 1 from features where key='member_kbs')`)))
+ union all select '029', exists(select 1 from features where key='member_kbs')
+ union all select '030', to_regprocedure('public.branch_save(uuid,text,text,text,boolean,boolean)') is not null
+ union all select '031', to_regprocedure('public.audit_list(date,date,text,text,text,int,int)') is not null
+ union all select '032', to_regprocedure('public.sales_by_cashier(date,date,uuid)') is not null
+ union all select '033', to_regprocedure('public.po_save(uuid,uuid,text,date,text,jsonb)') is not null`)))

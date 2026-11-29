@@ -1,7 +1,7 @@
 import { NavLink, Outlet } from 'react-router-dom'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { listBranches } from '../users/api'
-import { ArrowLeftRight, Boxes, ClipboardCheck, DollarSign, IdCard, Lock, Moon, Package, Settings, FileText, ShieldCheck, ShoppingCart, Store, Sun, type LucideIcon } from 'lucide-react'
+import { ArrowLeftRight, Boxes, Building2, ClipboardCheck, DollarSign, History, IdCard, Lock, Moon, Package, Settings, FileText, ShieldCheck, ShoppingCart, Store, Sun, Truck, type LucideIcon } from 'lucide-react'
 import { useAuth } from '../auth/AuthProvider'
 import { Sidebar } from './Sidebar'
 import { NotificationBell } from './NotificationBell'
@@ -15,11 +15,14 @@ const NAV: { to: string; label: string; feature: string; icon: LucideIcon }[] = 
   { to: '/stok', label: 'Stok & Pengadaan', feature: 'stock', icon: Boxes },
   { to: '/membership', label: 'Membership', feature: 'members', icon: IdCard },
   { to: '/member-kbs', label: 'Member KBS', feature: 'member_kbs', icon: Store },
+  { to: '/pembelian', label: 'Purchase Order', feature: 'purchasing', icon: Truck },
   { to: '/mutasi-stok', label: 'Mutasi Stok', feature: 'stock_move', icon: ArrowLeftRight },
   { to: '/laporan', label: 'Rekap Penjualan', feature: 'sales_recap', icon: ClipboardCheck },
   { to: '/tutup-kasir', label: 'Tutup Kasir', feature: 'daily_close', icon: Lock },
   { to: '/keuangan', label: 'Keuangan', feature: 'finance', icon: DollarSign },
   { to: '/pengguna', label: 'Pengguna & Role', feature: 'users', icon: ShieldCheck },
+  { to: '/cabang', label: 'Cabang', feature: 'branches', icon: Building2 },
+  { to: '/riwayat', label: 'Riwayat Aktivitas', feature: 'audit', icon: History },
   { to: '/format-nota', label: 'Format Nota', feature: 'format_nota', icon: FileText },
   { to: '/pengaturan', label: 'Pengaturan', feature: 'settings', icon: Settings },
 ]

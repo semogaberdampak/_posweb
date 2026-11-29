@@ -11,6 +11,10 @@ export type Recap = {
   summary: { count: number; total: number; discount: number; void_count: number; void_total: number }
   by_method: Partial<Record<Method, number>>; rows: RecapRow[]
 }
+export type CashierRecap = {
+  cashier_id: string; cashier_name: string; count: number; gross: number; discount: number
+  total: number; cash_total: number; void_count: number; void_total: number
+}
 export type SaleDetail = {
   id: string; invoice_no: string; created_at: string; status: 'completed' | 'void'; void_reason: string | null
   branch_id: string; branch_name: string; cashier_name: string; payment_method: Method; subtotal: number; discount_amount: number; total: number
@@ -25,6 +29,12 @@ export async function fetchRecap(from: string, to: string, branchId: string | nu
   const { data, error } = await supabase.rpc('sales_recap_range', { p_from: from, p_to: to, p_branch: branchId, p_page: page, p_page_size: PAGE_SIZE })
   if (error) throw new Error(msg(error.message))
   return data as Recap
+}
+/** Ringkasan per kasir pada rentang yang sama dengan rekap (server menghitung ulang dari sales). */
+export async function fetchCashierRecap(from: string, to: string, branchId: string | null): Promise<CashierRecap[]> {
+  const { data, error } = await supabase.rpc('sales_by_cashier', { p_from: from, p_to: to, p_branch: branchId })
+  if (error) throw new Error(msg(error.message))
+  return (data ?? []) as CashierRecap[]
 }
 export async function fetchSaleDetail(id: string): Promise<SaleDetail> {
   const { data, error } = await supabase.rpc('sale_detail', { p_sale: id })

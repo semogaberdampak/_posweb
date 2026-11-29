@@ -1,10 +1,11 @@
 import { useEffect, useState } from 'react'
+import { Link } from 'react-router-dom'
 import { keepPreviousData, useQuery } from '@tanstack/react-query'
 import { rupiah } from '../../shared/format'
 import { useAuth } from '../auth/AuthProvider'
 import { listBranches } from '../users/api'
 import { fetchClosingStatus } from '../closing/api'
-import { fetchExport, fetchRecap, PAGE_SIZE } from './api'
+import { fetchCashierRecap, fetchExport, fetchRecap, PAGE_SIZE } from './api'
 import { fmtTime, SaleDetailModal } from './SaleDetailModal'
 import { PeriodPicker } from '../../shared/PeriodPicker'
 import { defaultPeriod, labelOf, rangeOf, tagOf, validate, type Period } from '../../shared/period'
@@ -42,6 +43,13 @@ export default function SalesRecapPage() {
     queryFn: () => fetchClosingStatus(rg.from, rg.to, branchArg),
     enabled: seeClosing && !periodErr,
   })
+  const { data: byCashier = [] } = useQuery({
+    queryKey: ['sales-by-cashier', rg.from, rg.to, branchArg],
+    queryFn: () => fetchCashierRecap(rg.from, rg.to, branchArg),
+    enabled: !periodErr && !!data,
+  })
+  // Chip tanggal bisa diklik ke halaman Tutup Kasir; halaman itu hanya untuk role kasir.
+  const canOpenClose = can('daily_close', 'c') && profile?.role_name === 'kasir'
   const closedKeys = new Set((closing?.days ?? []).filter((d) => d.closed).map((d) => `${d.branch_name}|${d.date}`))
   const openDays = (closing?.days ?? []).filter((d) => !d.closed)
   const pages = Math.max(1, Math.ceil((data?.total_rows ?? 0) / PAGE_SIZE))
@@ -96,6 +104,35 @@ export default function SalesRecapPage() {
         <p className="mb-3 text-sm text-text-muted">Per metode: {Object.entries(data.by_method).map(([m, t]) => `${METHOD[m] ?? m} ${rupiah(t ?? 0)}`).join(' · ')}</p>
       )}
 
+      {byCashier.length > 0 && (
+        <div className="mb-4 overflow-auto rounded-2xl border border-border-muted bg-bg-light">
+          <table className="w-full text-sm">
+            <thead className="bg-bg-dark text-left text-text-muted">
+              <tr>
+                <th className="p-2 font-medium">Per kasir</th>
+                <th className="p-2 text-right font-medium">Transaksi</th>
+                <th className="p-2 text-right font-medium">Penjualan</th>
+                <th className="p-2 text-right font-medium">Tunai</th>
+                <th className="p-2 text-right font-medium">Diskon</th>
+                <th className="p-2 text-right font-medium">Void</th>
+              </tr>
+            </thead>
+            <tbody>
+              {byCashier.map((c) => (
+                <tr key={c.cashier_id} className="border-t border-border-muted">
+                  <td className="p-2">{c.cashier_name}</td>
+                  <td className="p-2 text-right">{c.count.toLocaleString('id-ID')}</td>
+                  <td className="p-2 text-right font-medium">{rupiah(c.total)}</td>
+                  <td className="p-2 text-right">{rupiah(c.cash_total)}</td>
+                  <td className="p-2 text-right text-text-muted">{rupiah(c.discount)}</td>
+                  <td className="p-2 text-right text-text-muted">{c.void_count} · {rupiah(c.void_total)}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      )}
+
       {seeClosing && closing && closing.totals.days > 0 && (
         openDays.length === 0 ? (
           <p role="status" className="mb-4 rounded-2xl bg-bg-light p-4 text-sm text-success shadow">
@@ -107,11 +144,24 @@ export default function SalesRecapPage() {
               {openDays.length} dari {closing.totals.days} hari transaksi BELUM ditutup
             </p>
             <ul className="mt-2 flex flex-wrap gap-2 text-xs">
-              {openDays.slice(0, 12).map((d) => (
-                <li key={`${d.branch_id}-${d.date}`} className="rounded-full bg-warning/20 px-2.5 py-1 text-warning">
-                  {dayLabel(d.date)}{showBranch ? ` · ${d.branch_name}` : ''} · {d.count} trx · {rupiah(d.net)}
-                </li>
-              ))}
+              {openDays.slice(0, 12).map((d) => {
+                const label = `${dayLabel(d.date)}${showBranch ? ` · ${d.branch_name}` : ''} · ${d.count} trx · ${rupiah(d.net)}`
+                return (
+                  <li key={`${d.branch_id}-${d.date}`} className="rounded-full bg-warning/20 text-warning">
+                    {canOpenClose ? (
+                      <Link
+                        to={`/tutup-kasir?date=${d.date}&branch=${d.branch_id}`}
+                        className="inline-block rounded-full px-2.5 py-1 underline-offset-2 hover:bg-warning/30 hover:underline focus:bg-warning/30 focus:outline-none"
+                        title="Buka Tutup Kasir untuk hari ini"
+                      >
+                        {label}
+                      </Link>
+                    ) : (
+                      <span className="inline-block px-2.5 py-1" title="Hanya kasir yang bisa membuka Tutup Kasir">{label}</span>
+                    )}
+                  </li>
+                )
+              })}
               {openDays.length > 12 && <li className="px-1 py-1 text-text-muted">+{openDays.length - 12} hari lainnya</li>}
             </ul>
           </div>

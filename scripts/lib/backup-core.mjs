@@ -16,6 +16,7 @@ export const TABLES = [
   ['sales', ['id']], ['sale_items', ['id']], ['audit_log', ['id']], ['print_templates', ['kind', 'branch_id']],
   ['daily_closings', ['id']], ['app_settings', ['key']], ['notifications', ['id']],
   ['kbs_members', ['id']],
+  ['purchase_orders', ['id']], ['purchase_order_items', ['id']],
 ]
 const PAGE = 1000
 export const DIR_RE = /^pos-\d{8}-\d{6}$/
@@ -75,8 +76,7 @@ export async function runBackup({ client, outDir, keep = 14, now = new Date(), w
       if (!j.auth && rows < Math.min(before, after)) throw new Error(`${j.key}: terbaca ${rows} baris, di database ${before}→${after}. Ulangi backup.`)
       files[`${j.key}.jsonl.gz`] = { rows, sha256: await sha256(file) }
       log(`  ${j.key.padEnd(22)} ${String(rows).padStart(8)} baris`)
-    }
-    fs.writeFileSync(path.join(tmp, 'manifest.json'), JSON.stringify({ format: 1, created_at: now.toISOString(), files }, null, 2))
+    }      fs.writeFileSync(path.join(tmp, 'manifest.json'), JSON.stringify({ format: 2, created_at: now.toISOString(), files }, null, 2))
     fs.renameSync(tmp, final) // hanya backup yang LENGKAP yang mendapat nama final
     const pruned = pruneBackups(outDir, keep)
     return { dir: final, files, pruned }
@@ -99,8 +99,11 @@ export async function verifyBackup(dir) {
   const problems = []
   let manifest
   try { manifest = JSON.parse(fs.readFileSync(path.join(dir, 'manifest.json'), 'utf8')) } catch { return { ok: false, problems: ['manifest.json tidak ada / rusak'], manifest: null } }
-  const expected = new Set([...TABLES.map(([t]) => `${t}.jsonl.gz`)])
-  for (const f of expected) if (!manifest.files[f]) problems.push(`${f}: tidak tercatat di manifest`)
+  // format 1 = backup lama (sebelum ada tabel PO): tabel yang belum ada saat itu tidak diwajibkan
+  if ((manifest.format ?? 1) >= 2) {
+    const expected = new Set([...TABLES.map(([t]) => `${t}.jsonl.gz`)])
+    for (const f of expected) if (!manifest.files[f]) problems.push(`${f}: tidak tercatat di manifest`)
+  }
   for (const [f, info] of Object.entries(manifest.files)) {
     const file = path.join(dir, f)
     if (!fs.existsSync(file)) { problems.push(`${f}: berkas hilang`); continue }

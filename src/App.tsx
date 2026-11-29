@@ -14,6 +14,9 @@ import SalesRecapPage from './features/sales/SalesRecapPage'
 import DailyClosePage from './features/closing/DailyClosePage'
 import FinancePage from './features/finance/FinancePage'
 import FormatNotaPage from './features/print/FormatNotaPage'
+import BranchesPage from './features/branches/BranchesPage'
+import AuditPage from './features/audit/AuditPage'
+import PurchaseOrdersPage from './features/purchasing/PurchaseOrdersPage'
 
 
 export default function App() {
@@ -26,6 +29,7 @@ export default function App() {
           <Route path="/pos" element={<RequirePerm feature="pos"><PosPage /></RequirePerm>} />
           <Route path="/produk" element={<RequirePerm feature="products"><ProductsPage /></RequirePerm>} />
           <Route path="/mutasi-stok" element={<RequirePerm feature="stock_move"><StockMovePage /></RequirePerm>} />
+          <Route path="/pembelian" element={<RequirePerm feature="purchasing"><PurchaseOrdersPage /></RequirePerm>} />
           <Route path="/membership" element={<RequirePerm feature="members"><MembersPage /></RequirePerm>} />
           <Route path="/member-kbs" element={<RequirePerm feature="member_kbs"><MemberKbsPage /></RequirePerm>} />
           <Route path="/stok" element={<RequirePerm feature="stock"><StockPage /></RequirePerm>} />
@@ -33,6 +37,8 @@ export default function App() {
           <Route path="/tutup-kasir" element={<RequireKasir><DailyClosePage /></RequireKasir>} />
           <Route path="/keuangan" element={<RequirePerm feature="finance"><FinancePage /></RequirePerm>} />
           <Route path="/pengguna" element={<RequirePerm feature="users"><UsersPage /></RequirePerm>} />
+          <Route path="/cabang" element={<RequirePerm feature="branches"><BranchesPage /></RequirePerm>} />
+          <Route path="/riwayat" element={<RequirePerm feature="audit"><AuditPage /></RequirePerm>} />
           <Route path="/format-nota" element={<RequirePerm feature="format_nota"><FormatNotaPage /></RequirePerm>} />
           <Route path="/pengaturan" element={<RequirePerm feature="settings"><SettingsPage /></RequirePerm>} />
         </Route>

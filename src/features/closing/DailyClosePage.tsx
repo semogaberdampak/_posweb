@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react'
+import { useSearchParams } from 'react-router-dom'
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { Lock } from 'lucide-react'
 import { rupiah } from '../../shared/format'
@@ -6,7 +7,7 @@ import { Modal } from '../../shared/Modal'
 import { todayWib, fmtDate } from '../../shared/period'
 import { useAuth } from '../auth/AuthProvider'
 import { listBranches } from '../users/api'
-import { closeDay, fetchDaySummary, listClosings, type DaySummary } from './api'
+import { closeDay, fetchCashierDay, fetchDaySummary, listClosings, type DaySummary } from './api'
 
 const METHOD: Record<string, string> = { cash: 'Tunai', qris: 'QRIS', debit: 'Debit', credit_card: 'Kartu Kredit' }
 
@@ -16,9 +17,16 @@ const isCashValid = (s: string) => /^\d+$/.test(s.trim())
 export default function DailyClosePage() {
   const { allBranches, activeBranchId, can } = useAuth()
   const qc = useQueryClient()
-  const [picked, setPicked] = useState('')                 // '' = ikut "Cabang aktif" di header
+  const [params] = useSearchParams()                      // dari tautan chip di Rekap Penjualan
+  const [picked, setPicked] = useState(() => {            // '' = ikut "Cabang aktif" di header
+    const b = params.get('branch')
+    return allBranches && b ? b : ''
+  })
   const branchId = picked || activeBranchId || ''
-  const [date, setDate] = useState(() => todayWib())
+  const [date, setDate] = useState(() => {
+    const d = params.get('date') ?? ''
+    return /^\d{4}-\d{2}-\d{2}$/.test(d) ? d : todayWib()
+  })
   const [cash, setCash] = useState('')
   const [note, setNote] = useState('')
   const [confirming, setConfirming] = useState(false)
@@ -28,6 +36,12 @@ export default function DailyClosePage() {
   const { data, error, isFetching } = useQuery({
     queryKey: ['daily-close-summary', branchId, date],
     queryFn: () => fetchDaySummary(branchId, date),
+    placeholderData: keepPreviousData,
+    enabled: !!branchId,
+  })
+  const { data: byCashier = [] } = useQuery({
+    queryKey: ['daily-close-cashier', branchId, date],
+    queryFn: () => fetchCashierDay(branchId, date),
     placeholderData: keepPreviousData,
     enabled: !!branchId,
   })
@@ -45,6 +59,7 @@ export default function DailyClosePage() {
     onSuccess: (d) => {
       qc.setQueryData(['daily-close-summary', branchId, date], d)
       qc.invalidateQueries({ queryKey: ['daily-closings', branchId] })
+      qc.invalidateQueries({ queryKey: ['daily-close-cashier', branchId, date] })
       setConfirming(false); setCash(''); setNote('')
     },
   })
@@ -159,6 +174,39 @@ export default function DailyClosePage() {
               )}
             </section>
           </div>
+
+          {byCashier.length > 0 && (
+            <section className="mb-4 rounded-2xl bg-bg-light p-4 shadow">
+              <h2 className="mb-2 font-medium">Per kasir</h2>
+              <div className="overflow-auto">
+                <table className="w-full text-sm">
+                  <thead className="bg-bg-dark text-left text-text-muted">
+                    <tr>
+                      <th className="p-2 font-medium">Kasir</th>
+                      <th className="p-2 text-right font-medium">Transaksi</th>
+                      <th className="p-2 text-right font-medium">Penjualan</th>
+                      <th className="p-2 text-right font-medium">Tunai</th>
+                      <th className="p-2 text-right font-medium">Void</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {byCashier.map((c) => (
+                      <tr key={c.cashier_id} className="border-t border-border-muted">
+                        <td className="p-2">{c.cashier_name}</td>
+                        <td className="p-2 text-right">{c.count}</td>
+                        <td className="p-2 text-right font-medium">{rupiah(c.total)}</td>
+                        <td className="p-2 text-right">{rupiah(c.cash_total)}</td>
+                        <td className="p-2 text-right text-text-muted">{c.void_count} · {rupiah(c.void_total)}</td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+              <p className="mt-2 text-xs text-text-muted">
+                Uang tunai per kasir membantu menemukan sumber selisih laci bila satu cabang punya lebih dari satu kasir.
+              </p>
+            </section>
+          )}
 
           <section className="rounded-2xl bg-bg-light p-4 shadow">
             <h2 className="mb-2 font-medium">Riwayat penutupan (30 terakhir)</h2>
