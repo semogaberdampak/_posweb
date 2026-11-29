@@ -275,6 +275,13 @@ console.log('PRODUK-IMPOR: baris tanpa harga (produk baru) ditolak :', await imp
 console.log('PRODUK-IMPOR: kasir tidak boleh mengimpor             :', await impP(1, [{ code: 'C6', name: 'Kasir', price: 1000 }], false))
 console.log('PRODUK-IMPOR: tercatat di audit log                   :', (await q(`select count(*)::int n from audit_log where action='product.import'`))[0].n >= 1)
 
+// ===== uji 035: impor produk besar (indeks kode tanpa beda huruf besar/kecil) =====
+await run('035', sql('supabase/manual_migrations/035_products_import_speed.sql'))
+await run('035 ulang (idempoten)', sql('supabase/manual_migrations/035_products_import_speed.sql'))
+console.log('PRODUK-IMPOR: indeks kode tanpa beda huruf            :', (await q(`select count(*)::int n from pg_indexes where tablename='products' and indexname='products_code_key_idx'`))[0].n === 1)
+console.log('PRODUK-IMPOR: impor tetap jalan setelah indeks        :', await impP(5, [{ code: 'C7', name: 'Buku G', price: 12000 }], false))
+console.log('PRODUK-IMPOR: kode kecil/besar tetap dianggap sama    :', await impP(5, [{ code: 'c7', name: 'Buku G Baru', price: 13000 }], true), '| baris sama:', (await q(`select count(*)::int n from products where upper(btrim(code))='C7'`))[0].n === 1)
+
 // ===== uji 024: urutan menu global =====
 await run('024', sql('supabase/manual_migrations/024_app_settings_nav_order.sql'))
 await run('024 ulang (idempoten)', sql('supabase/manual_migrations/024_app_settings_nav_order.sql'))
@@ -525,4 +532,5 @@ console.log('STATUS:', JSON.stringify(await q(`
  union all select '031', to_regprocedure('public.audit_list(date,date,text,text,text,int,int)') is not null
  union all select '032', to_regprocedure('public.sales_by_cashier(date,date,uuid)') is not null
  union all select '033', to_regprocedure('public.po_save(uuid,uuid,text,date,text,jsonb)') is not null
- union all select '034', exists(select 1 from information_schema.columns where table_name='profiles' and column_name='employee_no')`)))
+ union all select '034', exists(select 1 from information_schema.columns where table_name='profiles' and column_name='employee_no')
+ union all select '035', exists(select 1 from pg_indexes where tablename='products' and indexname='products_code_key_idx')`)))

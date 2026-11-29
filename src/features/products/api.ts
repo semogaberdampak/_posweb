@@ -47,11 +47,47 @@ function mapError(code?: string) {
 
 export type ProductImportResult = { inserted: number; updated: number; skipped: number; invalid: number; invalid_sample: string[] }
 
-/** Impor CSV produk (lewat RPC). Overwrite = perbarui kolom yang ada di file untuk kode yang sudah terdaftar. */
-export async function importProducts(rows: ProductRowIn[], overwrite: boolean): Promise<ProductImportResult> {
-  const { data, error } = await supabase.rpc('import_products', { p_rows: rows, p_overwrite: overwrite })
-  if (error) throw new Error(error.message === 'forbidden' ? 'Anda tidak punya izin mengimpor produk.' : 'Gagal mengimpor produk.')
-  return data as ProductImportResult
+/**
+ * Jumlah baris per kiriman. Satu file bisa berisi puluhan ribu baris; mengirim semuanya dalam
+ * satu permintaan membuat server kehabisan waktu (statement timeout) dan seluruh impor gagal.
+ * Dikirim bertahap: setiap tahap kecil dan cepat, hasilnya dijumlahkan.
+ */
+export const IMPORT_CHUNK = 500
+
+function importError(err: { message?: string }, inserted: number, updated: number): Error {
+  const m = (err.message ?? '').trim()
+  const saved = inserted + updated
+  if (/forbidden/i.test(m)) return new Error('Anda tidak punya izin mengimpor produk.')
+  if (/could not find the function|does not exist|schema cache/i.test(m))
+    return new Error('Fungsi impor belum ada di database. Jalankan migrasi 023 dan 035 di Supabase (SQL Editor), lalu coba lagi.')
+  if (/timeout|canceling statement/i.test(m))
+    return new Error(`Server kehabisan waktu saat mengimpor (${saved} baris sudah tersimpan). Jalankan migrasi 035 di Supabase agar impor cepat, lalu ulangi — baris yang sudah masuk tidak akan ganda.`)
+  return new Error(`Gagal mengimpor produk${m ? `: ${m}` : '.'}`)
+}
+
+/**
+ * Impor CSV produk (lewat RPC), dikirim per 500 baris.
+ * Overwrite = perbarui kolom yang ada di file untuk kode yang sudah terdaftar.
+ * `onProgress` dipanggil setelah tiap tahap selesai (dipakai untuk menampilkan kemajuan).
+ */
+export async function importProducts(
+  rows: ProductRowIn[], overwrite: boolean, onProgress?: (done: number, total: number) => void,
+): Promise<ProductImportResult> {
+  const total = rows.length
+  const sum: ProductImportResult = { inserted: 0, updated: 0, skipped: 0, invalid: 0, invalid_sample: [] }
+  for (let i = 0; i < total; i += IMPORT_CHUNK) {
+    const { data, error } = await supabase.rpc('import_products', { p_rows: rows.slice(i, i + IMPORT_CHUNK), p_overwrite: overwrite })
+    if (error) throw importError(error, sum.inserted, sum.updated)
+    if (!data) throw new Error('Server tidak mengembalikan hasil impor. Coba lagi; baris yang sudah masuk tidak akan ganda.')
+    const r = data as ProductImportResult
+    sum.inserted += r.inserted ?? 0
+    sum.updated += r.updated ?? 0
+    sum.skipped += r.skipped ?? 0
+    sum.invalid += r.invalid ?? 0
+    if (r.invalid_sample?.length) sum.invalid_sample = [...sum.invalid_sample, ...r.invalid_sample].slice(0, 10)
+    onProgress?.(Math.min(i + IMPORT_CHUNK, total), total)
+  }
+  return sum
 }
 
 /** Harga beli: RLS hanya mengizinkan role dengan hak cost_prices; selain itu hasilnya kosong. */
