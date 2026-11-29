@@ -178,7 +178,8 @@ export default function PosPage() {
   function printData(d: Done): PrintData {
     const bid = activeBranchId ?? profile?.branch_id
     return {
-      invoiceNo: d.sale.invoice_no, at: d.at, cashier: profile?.full_name ?? '', branch: branches.find((b) => b.id === bid)?.name ?? profile?.branch_name ?? '',
+      invoiceNo: d.sale.invoice_no, at: d.at, cashier: profile?.full_name ?? '', cashierId: profile?.employee_no ?? '',
+      branch: branches.find((b) => b.id === bid)?.name ?? profile?.branch_name ?? '',
       customer: d.member, lines: d.lines.map((l) => ({ code: l.code, name: l.name, price: l.price, qty: l.qty, disc: l.disc })),
       subtotal: d.sale.subtotal, discount: d.sale.discount, total: d.sale.total, method: d.method,
       paid: d.method === 'cash' ? d.cash : d.sale.total, change: d.sale.change,

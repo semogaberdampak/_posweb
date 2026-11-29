@@ -1,6 +1,6 @@
 import { supabase } from '../../lib/supabase'
 
-export type UserRow = { id: string; email: string; full_name: string; branch_id: string | null; role_id: string | null; is_active: boolean }
+export type UserRow = { id: string; email: string; full_name: string; branch_id: string | null; role_id: string | null; is_active: boolean; employee_no: string | null }
 export type Role = { id: string; name: string; description: string | null; all_branches: boolean; is_system: boolean }
 export type Branch = { id: string; code: string; name: string; is_pusat: boolean; short_name: string | null }
 export type Feature = { key: string; label: string }
@@ -38,6 +38,8 @@ export const setUserPerm = (user: string, feature: string, c: Tri, r: Tri, u: Tr
 // branch null = Global (hanya untuk role lintas cabang; server menolak bila role wajib cabang)
 export const setUserRole = (user: string, role: string, branch: string | null) => rpc('set_user_role', { p_user: user, p_role: role, p_branch: branch })
 export const setUserActive = (user: string, active: boolean) => rpc('set_user_active', { p_user: user, p_active: active })
+// ID karyawan yang dicetak di struk (kosong = struk memakai nama kasir)
+export const setUserEmployeeNo = (user: string, no: string) => rpc('set_user_employee_no', { p_user: user, p_no: no })
 export const createRole = (name: string, desc: string, allBranches: boolean) => rpc('create_role', { p_name: name, p_desc: desc, p_all_branches: allBranches })
 
 /**

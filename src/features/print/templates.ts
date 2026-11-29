@@ -15,7 +15,7 @@ export type ReceiptCfg = {
   metaVisible: boolean; metaAlign: Align; metaLabelWidthEm: number
   showNo: boolean; showDate: boolean
   labels: { no: string; date: string; cashier: string; cust: string; total: string; paid: string; change: string }
-  showCashier: boolean; showCust: boolean; defaultCust: string
+  showCashier: boolean; showCashierName: boolean; showCust: boolean; defaultCust: string
   // metode bayar
   methodLabels: Record<Method, string>
   showMethod: boolean; methodAlign: Align
@@ -58,7 +58,7 @@ export const DEFAULT_RECEIPT: ReceiptCfg = {
   metaVisible: true, metaAlign: 'left', metaLabelWidthEm: 4.5,
   showNo: true, showDate: true,
   labels: { no: 'No.', date: 'Tgl.', cashier: 'Kasir', cust: 'Cust.', total: 'Total', paid: 'Bayar', change: 'Kembali' },
-  showCashier: true, showCust: true, defaultCust: 'UMUM',
+  showCashier: true, showCashierName: true, showCust: true, defaultCust: 'UMUM',
   methodLabels: { cash: 'CASH', qris: 'QRIS', debit: 'DEBIT', credit_card: 'KARTU KREDIT' },
   showMethod: true, methodAlign: 'left',
   itemShowCode: true, itemShowName: true,
@@ -103,7 +103,7 @@ export function fill(text: string, v: Record<string, string>) {
 }
 
 export type PrintData = {
-  invoiceNo: string; at: Date; cashier: string; branch: string; customer: string
+  invoiceNo: string; at: Date; cashier: string; cashierId?: string; branch: string; customer: string
   lines: { code: string; name: string; price: number; qty: number; disc: number }[]
   subtotal: number; discount: number; total: number; method: Method; paid: number; change: number
 }
@@ -113,10 +113,17 @@ export const tokens = (d: PrintData, defaultCust: string): Record<string, string
   pelanggan: d.customer || defaultCust,
 })
 export const num = (n: number) => Math.round(n).toLocaleString('id-ID')
+/** Baris kasir: ID karyawan lebih dulu; nama hanya ikut bila dicentang (tanpa ID → pakai nama). */
+export function cashierText(d: PrintData, showName: boolean): string {
+  const id = (d.cashierId ?? '').trim()
+  const name = d.cashier.trim()
+  if (!id) return name
+  return showName && name ? `${id} - ${name}` : id
+}
 export const lineDisc = (l: PrintData['lines'][number]) => Math.round((l.price * l.qty * l.disc) / 100)
 
 export const SAMPLE: PrintData = {
-  invoiceNo: 'INV-CONTOH-0001', at: new Date(), cashier: 'Nama Kasir', branch: 'Takom Antonius', customer: '',
+  invoiceNo: 'INV-CONTOH-0001', at: new Date(), cashier: 'Nama Kasir', cashierId: '2341', branch: 'Takom Antonius', customer: '',
   lines: [
     { code: '1000011013', name: 'Suatu Hari Di Surga', price: 20000, qty: 2, disc: 0 },
     { code: '1116TK0007', name: 'LD Ros Bsr', price: 4000, qty: 1, disc: 10 },

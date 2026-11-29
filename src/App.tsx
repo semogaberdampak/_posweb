@@ -13,7 +13,6 @@ import SettingsPage from './features/settings/SettingsPage'
 import SalesRecapPage from './features/sales/SalesRecapPage'
 import DailyClosePage from './features/closing/DailyClosePage'
 import FinancePage from './features/finance/FinancePage'
-import FormatNotaPage from './features/print/FormatNotaPage'
 import BranchesPage from './features/branches/BranchesPage'
 import AuditPage from './features/audit/AuditPage'
 import PurchaseOrdersPage from './features/purchasing/PurchaseOrdersPage'
@@ -39,7 +38,8 @@ export default function App() {
           <Route path="/pengguna" element={<RequirePerm feature="users"><UsersPage /></RequirePerm>} />
           <Route path="/cabang" element={<RequirePerm feature="branches"><BranchesPage /></RequirePerm>} />
           <Route path="/riwayat" element={<RequirePerm feature="audit"><AuditPage /></RequirePerm>} />
-          <Route path="/format-nota" element={<RequirePerm feature="format_nota"><FormatNotaPage /></RequirePerm>} />
+          {/* Format Nota kini tab di Pengaturan; tautan lama diarahkan ke sana */}
+          <Route path="/format-nota" element={<Navigate to="/pengaturan?tab=format-nota" replace />} />
           <Route path="/pengaturan" element={<RequirePerm feature="settings"><SettingsPage /></RequirePerm>} />
         </Route>
         <Route path="*" element={<Navigate to="/" replace />} />

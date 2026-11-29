@@ -1,4 +1,5 @@
 import { useEffect, useState, type FormEvent } from 'react'
+import { useSearchParams } from 'react-router-dom'
 import { supabase } from '../../lib/supabase'
 import { useTheme } from './theme'
 import { PrintSheet } from '../print/views'
@@ -6,6 +7,7 @@ import { triggerPrint, usePrintPrefs } from '../print/printing'
 import { SAMPLE, useInvoiceCfg, useReceiptCfg } from '../print/templates'
 import { deviceLabel, pairedPrinter, pairUsbPrinter, printDirect, usbSupported } from '../../lib/webusb-printer'
 import { useAuth } from '../auth/AuthProvider'
+import { FormatNotaEditor } from '../print/FormatNotaEditor'
 
 function ChangePassword() {
   const [a, setA] = useState(''); const [b, setB] = useState('')
@@ -159,27 +161,44 @@ function StoreMemberSettings({ branchId }: { branchId: string | null }) {
 
 export default function SettingsPage() {
   const { theme, toggle } = useTheme()
-  const { allBranches, activeBranchId, profile } = useAuth()
+  const { allBranches, activeBranchId, profile, can } = useAuth()
   const cfgBranch = allBranches ? activeBranchId : profile?.branch_id ?? null // struk contoh memakai format cabang ini
   const receipt = useReceiptCfg(cfgBranch), invoice = useInvoiceCfg(cfgBranch)
   const [testing, setTesting] = useState(false)
   const test = () => { setTesting(true); triggerPrint() }
+  // Tab aktif disimpan di alamat (?tab=format) agar tautan lama /format-nota tetap bisa dibuka.
+  const [params, setParams] = useSearchParams()
+  const canFormat = can('format_nota', 'r')
+  const tab: 'umum' | 'format' = params.get('tab') === 'format' && canFormat ? 'format' : 'umum'
+  function pickTab(t: 'umum' | 'format') {
+    const next = new URLSearchParams(params)
+    if (t === 'format') next.set('tab', 'format'); else next.delete('tab')
+    setParams(next, { replace: true })
+  }
   return (
     <>
-    <div className="mx-auto w-full max-w-xl space-y-6 p-6 print:hidden">
+    <div className={`mx-auto w-full space-y-5 p-6 print:hidden ${tab === 'format' ? 'max-w-6xl' : 'max-w-xl'}`}>
       <h1 className="text-center text-2xl font-semibold">Pengaturan</h1>
-      <div className="flex items-center justify-between rounded-2xl bg-bg-light p-4 shadow">
-        <div>
-          <div className="font-medium">Tema tampilan</div>
-          <div className="text-sm text-text-muted">Saat ini: {theme === 'dark' ? 'Gelap' : 'Terang'}</div>
-        </div>
-        <button className="btn-primary" onClick={toggle}>Ganti ke {theme === 'dark' ? 'Terang' : 'Gelap'}</button>
+      <div className="flex justify-center gap-2">
+        <button className={tab === 'umum' ? 'btn-primary' : 'btn-ghost'} onClick={() => pickTab('umum')}>Umum</button>
+        {canFormat && <button className={tab === 'format' ? 'btn-primary' : 'btn-ghost'} onClick={() => pickTab('format')}>Format Nota</button>}
       </div>
-      {(profile?.role_name === 'kasir' || profile?.role_name === 'superadmin') && (
-        <StoreMemberSettings branchId={cfgBranch} />
+      {tab === 'format' ? <FormatNotaEditor /> : (
+        <div className="space-y-5">
+          <div className="flex items-center justify-between rounded-2xl bg-bg-light p-4 shadow">
+            <div>
+              <div className="font-medium">Tema tampilan</div>
+              <div className="text-sm text-text-muted">Saat ini: {theme === 'dark' ? 'Gelap' : 'Terang'}</div>
+            </div>
+            <button className="btn-primary" onClick={toggle}>Ganti ke {theme === 'dark' ? 'Terang' : 'Gelap'}</button>
+          </div>
+          {(profile?.role_name === 'kasir' || profile?.role_name === 'superadmin') && (
+            <StoreMemberSettings branchId={cfgBranch} />
+          )}
+          <PrinterSettings onTest={test} branchId={cfgBranch} />
+          <ChangePassword />
+        </div>
       )}
-      <PrinterSettings onTest={test} branchId={cfgBranch} />
-      <ChangePassword />
     </div>
     {testing && <PrintSheet kind="receipt" data={SAMPLE} receipt={receipt} invoice={invoice} />}
     </>

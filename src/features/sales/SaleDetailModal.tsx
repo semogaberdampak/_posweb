@@ -13,7 +13,8 @@ const METHOD: Record<string, string> = { cash: 'Tunai', qris: 'QRIS', debit: 'De
 export const fmtTime = (iso: string) => new Date(iso).toLocaleString('id-ID', { timeZone: 'Asia/Jakarta', dateStyle: 'medium', timeStyle: 'short' })
 
 const toPrint = (d: SaleDetail): PrintData => ({
-  invoiceNo: d.invoice_no, at: new Date(d.created_at), cashier: d.cashier_name, branch: d.branch_name, customer: d.member_label ?? '',
+  invoiceNo: d.invoice_no, at: new Date(d.created_at), cashier: d.cashier_name, cashierId: d.cashier_employee_no ?? '',
+  branch: d.branch_name, customer: d.member_label ?? '',
   lines: d.items.map((i) => ({ code: i.code, name: i.name, price: i.unit_price, qty: i.qty, disc: i.discount_pct })),
   subtotal: d.subtotal, discount: d.discount_amount, total: d.total, method: d.payment_method,
   paid: d.cash_received ?? d.total, change: d.change_amount ?? 0,

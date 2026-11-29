@@ -13,7 +13,7 @@ type F = { path: string; label: string; type: FType; hint?: string }
 type Section = { title: string; fields: F[] }
 const TOKENS = 'Bisa pakai: {kasir} {cabang} {CABANG} {waktu} {tanggal} {no} {pelanggan}'
 const T = (path: string, label: string, hint?: string): F => ({ path, label, type: 'text', hint })
-const B = (path: string, label: string): F => ({ path, label, type: 'bool' })
+const B = (path: string, label: string, hint?: string): F => ({ path, label, type: 'bool', hint })
 const N = (path: string, label: string, hint?: string): F => ({ path, label, type: 'num', hint })
 const A = (path: string, label: string): F => ({ path, label, type: 'align' })
 const S = (path: string, label: string): F => ({ path, label, type: 'sep' })
@@ -33,6 +33,7 @@ const RECEIPT_SECTIONS: Section[] = [
     B('showNo', 'Tampilkan nomor nota'), T('labels.no', 'Label nomor'),
     B('showDate', 'Tampilkan tanggal'), T('labels.date', 'Label tanggal'),
     B('showCashier', 'Tampilkan kasir'), T('labels.cashier', 'Label kasir'),
+    B('showCashierName', 'Tampilkan nama kasir', 'Struk selalu mencetak nomor ID karyawan kasir (diisi di Pengguna & Role). Centang ini agar nama ikut tercetak. Tanpa ID, nama tetap dipakai.'),
     B('showCust', 'Tampilkan pelanggan'), T('labels.cust', 'Label pelanggan'),
     T('defaultCust', 'Teks pelanggan bila tanpa member'),
   ] },
@@ -129,7 +130,8 @@ function setP<T>(o: T, p: string, v: unknown): T {
   return { ...src, [h]: rest.length ? setP(src[h], rest.join('.'), v) : v } as T
 }
 
-export default function FormatNotaPage() {
+/** Editor format nota. Dipakai sebagai tab "Format Nota" di halaman Pengaturan. */
+export function FormatNotaEditor() {
   const { profile, can, allBranches, activeBranchId } = useAuth()
   const qc = useQueryClient()
   const [kind, setKind] = useState<Kind>('receipt')
@@ -176,11 +178,10 @@ export default function FormatNotaPage() {
 
   return (
     <>
-      <div className="h-full overflow-auto p-6 print:hidden">
-        <div className="mx-auto mb-4 max-w-6xl">
+      <div className="space-y-4 print:hidden">
+        <div>
           <div className="flex flex-wrap items-center gap-3">
-            <h1 className="text-xl font-semibold">Format Nota</h1>
-            <div className="flex gap-2">
+            <div className="mr-auto flex gap-2">
               <button className={kind === 'receipt' ? 'btn-primary' : 'btn-ghost'} onClick={() => setKind('receipt')}>Struk 80mm (nota transaksi)</button>
               <button className={kind === 'invoice' ? 'btn-primary' : 'btn-ghost'} onClick={() => setKind('invoice')}>Nota A4 (laporan)</button>
             </div>
@@ -202,7 +203,7 @@ export default function FormatNotaPage() {
               : 'Format ini khusus cabang Anda: ubah nama toko, alamat, dan nomor telepon sesuai toko Anda.'}
           </p>
         </div>
-        <div className="mx-auto grid max-w-6xl gap-4 lg:grid-cols-[minmax(0,30rem)_1fr]">
+        <div className="grid gap-4 lg:grid-cols-[minmax(0,30rem)_1fr]">
           <div className="space-y-4">
             {sections.map((section) => (
               <div key={section.title} className="space-y-3 rounded-2xl bg-bg-light p-4 shadow">

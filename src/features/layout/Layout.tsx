@@ -1,7 +1,7 @@
 import { NavLink, Outlet } from 'react-router-dom'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { listBranches } from '../users/api'
-import { ArrowLeftRight, Boxes, Building2, ClipboardCheck, DollarSign, History, IdCard, Lock, Moon, Package, Settings, FileText, ShieldCheck, ShoppingCart, Store, Sun, Truck, type LucideIcon } from 'lucide-react'
+import { ArrowLeftRight, Boxes, Building2, ClipboardCheck, DollarSign, History, IdCard, Lock, Moon, Package, Settings, ShieldCheck, ShoppingCart, Store, Sun, Truck, type LucideIcon } from 'lucide-react'
 import { useAuth } from '../auth/AuthProvider'
 import { Sidebar } from './Sidebar'
 import { NotificationBell } from './NotificationBell'
@@ -23,7 +23,6 @@ const NAV: { to: string; label: string; feature: string; icon: LucideIcon }[] = 
   { to: '/pengguna', label: 'Pengguna & Role', feature: 'users', icon: ShieldCheck },
   { to: '/cabang', label: 'Cabang', feature: 'branches', icon: Building2 },
   { to: '/riwayat', label: 'Riwayat Aktivitas', feature: 'audit', icon: History },
-  { to: '/format-nota', label: 'Format Nota', feature: 'format_nota', icon: FileText },
   { to: '/pengaturan', label: 'Pengaturan', feature: 'settings', icon: Settings },
 ]
 

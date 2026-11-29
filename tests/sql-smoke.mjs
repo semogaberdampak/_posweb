@@ -482,6 +482,23 @@ console.log('PO: batalkan draft                                   :', (await poC
 console.log('PO: batalkan dua kali / terima batal ditolak         :', String(await poCall(2, `select po_receive('${po2}') as r`)).slice(0, 40))
 console.log('PO: tercatat di audit log                            :', (await q(`select count(*)::int n from audit_log where action in ('purchase.save','purchase.receive','purchase.cancel')`))[0].n >= 4)
 
+// ===== uji 034: nomor ID karyawan (baris Kasir pada struk) =====
+await run('034', sql('supabase/manual_migrations/034_profile_employee_no.sql'))
+await run('034 ulang (idempoten)', sql('supabase/manual_migrations/034_profile_employee_no.sql'))
+const empSet = async (n, user, no) => {
+  try { await as(n, `select set_user_employee_no('${user}', ${no === null ? 'null' : `'${no}'`})`); return 'OK' } catch (e) { return 'ERR: ' + e.message }
+}
+console.log('ID KARYAWAN: kasir tidak boleh mengubah              :', await empSet(1, U(1), 'K-1'))
+console.log('ID KARYAWAN: superadmin mengisi (dirapikan)           :', await empSet(5, U(1), ' 2341 ') === 'OK' && (await q(`select employee_no from profiles where id='${U(1)}'`))[0].employee_no === '2341')
+console.log('ID KARYAWAN: isi tidak sah ditolak                   :', (await empSet(5, U(1), 'ab cd')).slice(0, 40))
+console.log('ID KARYAWAN: list_users memuat ID                    :', (await as(5, 'select * from list_users()')).find((x) => x.id === U(1))?.employee_no === '2341')
+const empSale = (await q(`select id from sales where cashier_id='${U(1)}' order by created_at desc limit 1`))[0]?.id
+console.log('ID KARYAWAN: cetak ulang memuat ID kasir             :', (await as(5, `select sale_detail('${empSale}') as r`))[0].r.cashier_employee_no === '2341')
+console.log('ID KARYAWAN: kosongkan (null)                        :', await empSet(5, U(1), null) === 'OK' && (await as(5, `select sale_detail('${empSale}') as r`))[0].r.cashier_employee_no === null)
+console.log('ID KARYAWAN: tulis langsung tabel ditolak            :', await (async () => { try { await as(5, `update profiles set employee_no='X'`); return 'BISA' } catch { return true } })())
+await empSet(5, U(1), '2341')
+console.log('ID KARYAWAN: tercatat di audit log                   :', (await q(`select count(*)::int n from audit_log where action='user.employee_no'`))[0].n >= 3)
+
 // status migrasi (dipakai juga untuk panduan pemilik)
 console.log('STATUS:', JSON.stringify(await q(`
  select '002' as migrasi, exists(select 1 from information_schema.columns where table_name='products' and column_name='author') as sudah
@@ -507,4 +524,5 @@ console.log('STATUS:', JSON.stringify(await q(`
  union all select '030', to_regprocedure('public.branch_save(uuid,text,text,text,boolean,boolean)') is not null
  union all select '031', to_regprocedure('public.audit_list(date,date,text,text,text,int,int)') is not null
  union all select '032', to_regprocedure('public.sales_by_cashier(date,date,uuid)') is not null
- union all select '033', to_regprocedure('public.po_save(uuid,uuid,text,date,text,jsonb)') is not null`)))
+ union all select '033', to_regprocedure('public.po_save(uuid,uuid,text,date,text,jsonb)') is not null
+ union all select '034', exists(select 1 from information_schema.columns where table_name='profiles' and column_name='employee_no')`)))

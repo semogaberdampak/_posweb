@@ -1,4 +1,4 @@
-import { fill, lineDisc, num, tokens, type PrintData, type ReceiptCfg } from '../features/print/templates'
+import { cashierText, fill, lineDisc, num, tokens, type PrintData, type ReceiptCfg } from '../features/print/templates'
 
 // Struk ESC/POS teks untuk printer thermal. Isi MENGIKUTI format yang diedit admin (ReceiptCfg): kepala, label, baris tampil/sembunyi, kaki.
 const ESC = 0x1b, GS = 0x1d
@@ -40,7 +40,7 @@ export function buildReceipt(data: PrintData, cfg: ReceiptCfg): Uint8Array {
   bold(false); align(0); dash()
   info(L.no, data.invoiceNo)
   info(L.date, data.at.toLocaleString('id-ID', { dateStyle: 'short', timeStyle: 'short' }))
-  if (cfg.showCashier) info(L.cashier, data.cashier)
+  if (cfg.showCashier) info(L.cashier, cashierText(data, cfg.showCashierName))
   if (cfg.showCust) info(L.cust, t.pelanggan)
   dash()
 

@@ -82,6 +82,12 @@ export default function UsersPage() {
                   <label className="text-sm">Cabang<select className="input mt-1" disabled={lockedUser} value={user.branch_id ?? ''} onChange={(e) => run(() => api.setUserRole(user.id, user.role_id!, e.target.value || null), [['users']])}>
                     {roles.data?.find((r) => r.id === user.role_id)?.all_branches && <option value="">Global (semua cabang)</option>}
                     {(branches.data ?? []).map((b) => <option key={b.id} value={b.id}>{b.name}</option>)}</select></label>
+                  <label className="text-sm">ID karyawan
+                    <input key={`${user.id}:${user.employee_no ?? ''}`} className="input mt-1 block !w-36" defaultValue={user.employee_no ?? ''} disabled={lockedUser} maxLength={40}
+                      placeholder="mis. 2341" title="Dicetak di baris Kasir pada struk (nama ikut bila dicentang di Format Nota)"
+                      onKeyDown={(e) => { if (e.key === 'Enter') e.currentTarget.blur() }}
+                      onBlur={(e) => { const v = e.target.value.trim(); if (v !== (user.employee_no ?? '')) run(() => api.setUserEmployeeNo(user.id, v), [['users']]) }} />
+                  </label>
                   <button className="btn-ghost" disabled={lockedUser} onClick={() => run(() => api.setUserActive(user.id, !user.is_active), [['users']])}>{user.is_active ? 'Nonaktifkan' : 'Aktifkan'}</button>
                   {isSuperAdmin && <button className="btn-ghost" onClick={() => setReset(user)}>Reset kata sandi</button>}
                 </div>

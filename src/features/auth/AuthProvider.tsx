@@ -6,7 +6,7 @@ import { useIdle } from '../../shared/hooks'
 export type Action = 'c' | 'r' | 'u' | 'd'
 type PermRow = { feature_key: string; can_create: boolean; can_read: boolean; can_update: boolean; can_delete: boolean }
 type Override = { feature_key: string; can_create: boolean | null; can_read: boolean | null; can_update: boolean | null; can_delete: boolean | null }
-type Profile = { full_name: string; branch_id: string | null; role_id: string | null; is_active: boolean; branch_name?: string; role_name?: string }
+type Profile = { full_name: string; employee_no?: string | null; branch_id: string | null; role_id: string | null; is_active: boolean; branch_name?: string; role_name?: string }
 
 type AuthCtx = {
   session: Session | null
@@ -50,7 +50,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     let alive = true
     ;(async () => {
       const { data: p } = await supabase.from('profiles')
-        .select('full_name,branch_id,role_id,is_active,branches(name)').eq('id', uid).single()
+        .select('full_name,employee_no,branch_id,role_id,is_active,branches(name)').eq('id', uid).single()
       if (!alive) return
       if (!p || !p.is_active || !p.role_id) { await signOut(); setLoading(false); return }
       const { data: rp } = await supabase.from('role_permissions')
@@ -61,7 +61,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       const scope = (sc as { role_name: string; all_branches: boolean }[] | null)?.[0]
       setOverrides((ov ?? []) as Override[])
       const x = p as unknown as { branches?: { name?: string } | null }
-      setProfile({ full_name: p.full_name, branch_id: p.branch_id, role_id: p.role_id, is_active: p.is_active,
+      setProfile({ full_name: p.full_name, employee_no: p.employee_no, branch_id: p.branch_id, role_id: p.role_id, is_active: p.is_active,
         branch_name: x.branches?.name, role_name: scope?.role_name })
       setAllBranches(!!scope?.all_branches)
       if (scope?.all_branches) {

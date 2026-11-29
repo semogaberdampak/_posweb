@@ -1,5 +1,5 @@
 import type { CSSProperties } from 'react'
-import { fill, lineDisc, num, tokens, type Align, type InvoiceCfg, type PrintData, type ReceiptCfg, type SepStyle } from './templates'
+import { cashierText, fill, lineDisc, num, tokens, type Align, type InvoiceCfg, type PrintData, type ReceiptCfg, type SepStyle } from './templates'
 
 const ink: CSSProperties = { color: '#000', background: '#fff' }
 const al = (a: Align): CSSProperties => ({ textAlign: a })
@@ -16,7 +16,7 @@ export function ReceiptView({ cfg, data }: { cfg: ReceiptCfg; data: PrintData })
   const meta: { k: string; v: string }[] = []
   if (cfg.showNo) meta.push({ k: L.no, v: data.invoiceNo })
   if (cfg.showDate) meta.push({ k: L.date, v: data.at.toLocaleString('id-ID', { dateStyle: 'short', timeStyle: 'short' }) })
-  if (cfg.showCashier) meta.push({ k: L.cashier, v: data.cashier })
+  if (cfg.showCashier) meta.push({ k: L.cashier, v: cashierText(data, cfg.showCashierName) })
   if (cfg.showCust) meta.push({ k: L.cust, v: t.pelanggan })
   return (
     <div style={{ ...ink, width: `${cfg.widthMm}mm`, padding: '4mm', fontFamily: 'monospace', fontSize: cfg.fontPx }}>
