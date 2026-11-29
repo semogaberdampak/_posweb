@@ -46,6 +46,51 @@ export async function voidSale(id: string, reason: string) {
   if (error) throw new Error(msg(error.message))
 }
 
+// ===== Hapus transaksi (arsip / hapus permanen) — fitur `sales_delete` =====
+export type ArchivedSale = {
+  id: string; invoice_no: string; branch_id: string; branch_name: string
+  sale_created_at: string; archived_at: string; archived_by_name: string
+  status: 'completed' | 'void'; total: number; payment_method: Method; reason: string; items_count: number
+}
+export type ArchiveList = { total_rows: number; page: number; page_size: number; rows: ArchivedSale[] }
+export type PurgePreview = {
+  count: number; total: number; void_count: number; closed_days: number
+  first_at: string | null; last_at: string | null; max_rows: number
+}
+
+/** Arsipkan satu transaksi (stok kembali, bisa dipulihkan). */
+export async function archiveSale(id: string, reason: string) {
+  const { error } = await supabase.rpc('sales_archive', { p_sale: id, p_reason: reason.trim() })
+  if (error) throw new Error(msg(error.message))
+}
+/** Hapus permanen satu transaksi (tidak bisa dipulihkan). */
+export async function deleteSalePermanent(id: string, reason: string) {
+  const { error } = await supabase.rpc('sales_delete_permanent', { p_sale: id, p_reason: reason.trim() })
+  if (error) throw new Error(msg(error.message))
+}
+export async function restoreSale(archiveId: string) {
+  const { error } = await supabase.rpc('sales_restore', { p_archive: archiveId })
+  if (error) throw new Error(msg(error.message))
+}
+export async function fetchArchivedSales(page: number, search: string): Promise<ArchiveList> {
+  const { data, error } = await supabase.rpc('sales_archive_list', { p_page: page, p_page_size: PAGE_SIZE, p_q: search.trim() || null })
+  if (error) throw new Error(msg(error.message))
+  return data as ArchiveList
+}
+export async function previewPurge(from: string, to: string, branchId: string | null): Promise<PurgePreview> {
+  const { data, error } = await supabase.rpc('sales_purge_preview', { p_from: from, p_to: to, p_branch: branchId })
+  if (error) throw new Error(msg(error.message))
+  return data as PurgePreview
+}
+/** Bersihkan transaksi satu rentang. keepArchive = true: masih bisa dipulihkan. */
+export async function purgeSales(from: string, to: string, branchId: string | null, reason: string, keepArchive: boolean) {
+  const { data, error } = await supabase.rpc('sales_purge', {
+    p_from: from, p_to: to, p_branch: branchId, p_reason: reason.trim(), p_keep_archive: keepArchive,
+  })
+  if (error) throw new Error(msg(error.message))
+  return data as { removed: number; total: number; archived: boolean }
+}
+
 export type ExportSale = {
   id: string; invoice_no: string; created_at: string; branch_name: string; cashier_name: string; payment_method: Method
   subtotal: number; discount_amount: number; total: number; cash_received: number | null; change_amount: number | null

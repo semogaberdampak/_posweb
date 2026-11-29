@@ -7,6 +7,7 @@ import { listBranches } from '../users/api'
 import { fetchClosingStatus } from '../closing/api'
 import { fetchCashierRecap, fetchExport, fetchRecap, PAGE_SIZE } from './api'
 import { fmtTime, SaleDetailModal } from './SaleDetailModal'
+import { ArchivedSalesModal, PurgeSalesModal } from './SalesCleanup'
 import { PeriodPicker } from '../../shared/PeriodPicker'
 import { defaultPeriod, labelOf, rangeOf, tagOf, validate, type Period } from '../../shared/period'
 
@@ -24,6 +25,7 @@ export default function SalesRecapPage() {
   const [branch, setBranch] = useState<string>(allBranches ? (activeBranchId ?? 'all') : 'all') // 'all' = semua cabang yang boleh dilihat
   const [page, setPage] = useState(1)
   const [openId, setOpenId] = useState<string | null>(null)
+  const [showArchive, setShowArchive] = useState(false); const [showPurge, setShowPurge] = useState(false)
   const [exporting, setExporting] = useState(false); const [exportErr, setExportErr] = useState('')
   const { data: branches = [] } = useQuery({ queryKey: ['branches'], queryFn: listBranches, enabled: allBranches })
   const branchArg = allBranches && branch !== 'all' ? branch : null
@@ -87,6 +89,8 @@ export default function SalesRecapPage() {
           </label>
         )}
         <button className="btn-ghost" disabled={exporting || !data || data.total_rows === 0 || !!periodErr} onClick={exportXlsx}>{exporting ? 'Menyiapkan…' : 'Unduh Excel'}</button>
+        {can('sales_delete', 'r') && <button className="btn-ghost" onClick={() => setShowArchive(true)}>Data dihapus</button>}
+        {can('sales_delete', 'd') && <button className="btn-ghost text-danger" onClick={() => setShowPurge(true)}>Bersihkan data uji</button>}
       </div>
       {exportErr && <p role="alert" className="mb-3 text-danger">{exportErr}</p>}
       <p className="mb-3 text-sm text-text-muted">{labelOf(period)} · {branchLabel} · waktu WIB</p>
@@ -213,6 +217,12 @@ export default function SalesRecapPage() {
     </div>
     {/* di luar blok print:hidden agar lembar cetak di dalam modal bisa tampil saat mencetak */}
     {openId && <SaleDetailModal id={openId} onClose={() => setOpenId(null)} />}
+    {showArchive && <ArchivedSalesModal onClose={() => setShowArchive(false)} />}
+    {showPurge && (
+      <PurgeSalesModal
+        branches={branches} allBranches={allBranches} defaultBranch={branch}
+        defaultFrom={rg.from} defaultTo={rg.to} onClose={() => setShowPurge(false)} />
+    )}
     </>
   )
 }

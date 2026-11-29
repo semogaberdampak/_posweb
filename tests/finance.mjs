@@ -21,6 +21,8 @@ await db.exec(`create role anon nologin; create role authenticated nologin; crea
  grant usage on schema public to anon, authenticated; grant usage on schema auth to authenticated; grant execute on function auth.uid() to anon, authenticated;`)
 await db.exec(rd('supabase/schema.sql'))
 for (const f of fs.readdirSync(path.join(ROOT, 'supabase/manual_migrations')).sort()) await db.exec(rd('supabase/manual_migrations/' + f))
+// sejak migrasi 021, diskon wajib memakai member terdaftar & aktif
+await db.exec(`insert into members(member_no, name) values ('M-1', 'Member Uji')`)
 await db.exec(`insert into branches(code,name,is_pusat) values ('KRANGGAN','Takom Kranggan',false),('PAULUS','Takom Paulus',false)`)
 const B = Object.fromEntries((await q('select code,id from branches')).map((r) => [r.code, r.id]))
 const U = { K: 1, P: 2, KEU: 3, KABAG: 4, SA: 5, PENG: 6 }

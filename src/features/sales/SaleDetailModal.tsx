@@ -7,7 +7,7 @@ import { PrintSheet } from '../print/views'
 import { triggerPrint, usePrintPrefs } from '../print/printing'
 import { printDirect } from '../../lib/webusb-printer'
 import { useInvoiceCfg, useReceiptCfg, type PrintData } from '../print/templates'
-import { fetchSaleDetail, voidSale, type SaleDetail } from './api'
+import { archiveSale, deleteSalePermanent, fetchSaleDetail, voidSale, type SaleDetail } from './api'
 
 const METHOD: Record<string, string> = { cash: 'Tunai', qris: 'QRIS', debit: 'Debit', credit_card: 'Kartu Kredit' }
 export const fmtTime = (iso: string) => new Date(iso).toLocaleString('id-ID', { timeZone: 'Asia/Jakarta', dateStyle: 'medium', timeStyle: 'short' })
@@ -32,6 +32,9 @@ export function SaleDetailModal({ id, onClose }: { id: string; onClose: () => vo
   useEffect(() => { alive.current = true; return () => { alive.current = false } }, [])
   const [voiding, setVoiding] = useState(false); const [reason, setReason] = useState('')
   const [err, setErr] = useState(''); const [busy, setBusy] = useState(false)
+  // hapus transaksi: 'archive' = bisa dipulihkan, 'permanent' = benar-benar dibuang
+  const [removing, setRemoving] = useState<null | 'archive' | 'permanent'>(null)
+  const [rmReason, setRmReason] = useState(''); const [rmErr, setRmErr] = useState('')
 
   async function printNow(k: 'receipt' | 'invoice') {
     if (k === 'receipt' && d && usbDirect) {
@@ -50,6 +53,20 @@ export function SaleDetailModal({ id, onClose }: { id: string; onClose: () => vo
       await Promise.all([qc.invalidateQueries({ queryKey: ['sales-recap'] }), qc.invalidateQueries({ queryKey: ['sale-detail', id] }), qc.invalidateQueries({ queryKey: ['stock-branches'] })])
       setVoiding(false); setReason('')
     } catch (e) { setErr(e instanceof Error ? e.message : 'Gagal membatalkan.') } finally { setBusy(false) }
+  }
+  async function doRemove() {
+    if (!rmReason.trim()) return setRmErr('Alasan wajib diisi.')
+    if (!removing) return
+    setBusy(true); setRmErr('')
+    try {
+      if (removing === 'archive') await archiveSale(id, rmReason)
+      else await deleteSalePermanent(id, rmReason)
+      await Promise.all([
+        qc.invalidateQueries({ queryKey: ['sales-recap'] }), qc.invalidateQueries({ queryKey: ['sales-by-cashier'] }),
+        qc.invalidateQueries({ queryKey: ['sale-archive'] }), qc.invalidateQueries({ queryKey: ['stock-branches'] }),
+      ])
+      onClose()
+    } catch (e) { setRmErr(e instanceof Error ? e.message : 'Gagal menghapus transaksi.') } finally { setBusy(false) }
   }
 
   return (
@@ -80,7 +97,23 @@ export function SaleDetailModal({ id, onClose }: { id: string; onClose: () => vo
               <div className="flex justify-between text-lg font-semibold"><span>Total</span><span>{rupiah(d.total)}</span></div>
               {d.payment_method === 'cash' && <><div className="flex justify-between"><span>Diterima</span><span>{rupiah(d.cash_received ?? 0)}</span></div><div className="flex justify-between"><span>Kembalian</span><span>{rupiah(d.change_amount ?? 0)}</span></div></>}
             </div>
-            {voiding ? (
+            {removing ? (
+              <div className={`space-y-2 rounded-2xl border p-3 ${removing === 'permanent' ? 'border-danger' : 'border-border'}`}>
+                <p className="text-sm">
+                  {removing === 'archive'
+                    ? <>Transaksi dipindahkan ke <b>arsip</b> dan stok dikembalikan ke {d.branch_name}. Laporan tidak menghitungnya lagi, tetapi masih bisa dipulihkan dari tombol “Data dihapus” di Rekap Penjualan.</>
+                    : <>Transaksi <b>dibuang permanen</b> dan stok dikembalikan ke {d.branch_name}. Tindakan ini <b>tidak bisa dibatalkan</b>.</>}
+                </p>
+                <input className="input" autoFocus placeholder="Alasan (wajib, mis. data uji)" value={rmReason} maxLength={300} onChange={(e) => setRmReason(e.target.value)} />
+                {rmErr && <p role="alert" className="text-sm text-danger">{rmErr}</p>}
+                <div className="flex gap-2">
+                  <button className="btn-ghost" onClick={() => { setRemoving(null); setRmErr('') }}>Batal</button>
+                  <button className={removing === 'permanent' ? 'btn-primary bg-danger text-on-primary' : 'btn-primary'} disabled={busy} onClick={doRemove}>
+                    {busy ? 'Memproses…' : removing === 'archive' ? 'Ya, arsipkan' : 'Ya, hapus permanen'}
+                  </button>
+                </div>
+              </div>
+            ) : voiding ? (
               <div className="space-y-2 rounded-2xl border border-danger p-3">
                 <p className="text-sm">Transaksi dibatalkan dan stok dikembalikan ke {d.branch_name}. Tindakan ini tidak bisa diurungkan.</p>
                 <input className="input" autoFocus placeholder="Alasan pembatalan (wajib)" value={reason} maxLength={200} onChange={(e) => setReason(e.target.value)} />
@@ -91,7 +124,11 @@ export function SaleDetailModal({ id, onClose }: { id: string; onClose: () => vo
               <div className="flex flex-wrap gap-2">
                 <button className="btn-primary" onClick={() => printNow('receipt')}>Cetak ulang struk (thermal)</button>
                 {!thermalOnly && <button className="btn-ghost" onClick={() => printNow('invoice')}>Cetak nota A4</button>}
-                {d.status === 'completed' && can('sales_void', 'u') && <button className="btn-ghost ml-auto text-danger" onClick={() => setVoiding(true)}>Batalkan transaksi (void)</button>}
+                <div className="ml-auto flex flex-wrap gap-2">
+                  {can('sales_delete', 'u') && <button className="btn-ghost" onClick={() => { setErr(''); setRemoving('archive') }}>Arsipkan transaksi</button>}
+                  {can('sales_delete', 'd') && <button className="btn-ghost text-danger" onClick={() => { setErr(''); setRemoving('permanent') }}>Hapus permanen</button>}
+                  {d.status === 'completed' && can('sales_void', 'u') && <button className="btn-ghost text-danger" onClick={() => setVoiding(true)}>Batalkan transaksi (void)</button>}
+                </div>
               </div>
             )}
           </div>

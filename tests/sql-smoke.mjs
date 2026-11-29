@@ -521,6 +521,42 @@ console.log('MEMBER-IMPOR: timpa tetap jalan setelah baris rusak      :', await 
 console.log('KBS-IMPOR: status tidak sah hanya melewati baris itu     :', await kbsImport(5, [{ code: 'Z1', name: 'Toko Satu' }, { code: 'Z2', name: 'Toko Dua', is_active: 'x' }]), '| Z1 masuk:', (await q(`select count(*)::int n from kbs_members where code='Z1'`))[0].n === 1)
 console.log('KBS-IMPOR: timpa (upsert) nama toko tetap jalan          :', await kbsImport(5, [{ code: 'Z1', name: 'Toko Satu Baru' }]), '| nama:', (await q(`select name from kbs_members where code='Z1'`))[0].name)
 
+// ===== uji 038: hapus transaksi (arsip bisa dipulihkan / hapus permanen) =====
+await run('038', sql('supabase/manual_migrations/038_sales_delete.sql'))
+await run('038 ulang (idempoten)', sql('supabase/manual_migrations/038_sales_delete.sql'))
+const stockAOf = async () => (await q(`select qty from stock where branch_id='${pusatId}' and product_id='${A}'`))[0]?.qty
+console.log('HAPUS-TRX: fitur & hak superadmin                     :', (await q(`select count(*)::int n from features where key='sales_delete'`))[0].n === 1 && (await hp(5, 'sales_delete', 'd')))
+console.log('HAPUS-TRX: kasir tidak otomatis mendapat hak          :', await hp(1, 'sales_delete', 'u'))
+const st0 = await stockAOf()
+const hs = (await sale(1, [{ product_id: A, qty: 2, discount_pct: 0 }], null, 'cash', 100000))[0].r
+const hsId = hs.sale_id
+const st1 = await stockAOf()
+console.log('HAPUS-TRX: transaksi uji dibuat (stok turun 2)        :', st0 - st1 === 2)
+console.log('HAPUS-TRX: kasir ditolak mengarsipkan                 :', (await call(1, `select sales_archive('${hsId}','x')`)).startsWith('ERR'))
+console.log('HAPUS-TRX: alasan kosong ditolak                      :', (await call(5, `select sales_archive('${hsId}','   ')`)).startsWith('ERR'))
+console.log('HAPUS-TRX: superadmin mengarsipkan                    :', await call(5, `select sales_archive('${hsId}','data uji')`))
+console.log('HAPUS-TRX: hilang dari sales + rincian, stok kembali  :', (await q(`select count(*)::int n from sales where id='${hsId}'`))[0].n === 0 && (await q(`select count(*)::int n from sale_items where sale_id='${hsId}'`))[0].n === 0 && (await stockAOf()) === st0)
+console.log('HAPUS-TRX: daftar arsip & hak baca                    :', (await as(5, `select sales_archive_list(1,20,null) as r`))[0].r.total_rows === 1 && (await call(1, `select sales_archive_list(1,20,null)`)).startsWith('ERR'))
+console.log('HAPUS-TRX: tulis tabel arsip langsung ditolak         :', await (async () => { try { await as(5, `insert into sales_archive(id,invoice_no,branch_id,sale_created_at,status,total,payment_method,reason,payload) values (gen_random_uuid(),'X','${pusatId}',now(),'completed',0,'cash','x','{}')`); return 'BISA' } catch { return true } })())
+console.log('HAPUS-TRX: pulihkan arsip                             :', await call(5, `select sales_restore('${hsId}')`))
+console.log('HAPUS-TRX: transaksi kembali, stok turun lagi         :', (await q(`select count(*)::int n from sales where id='${hsId}'`))[0].n === 1 && (await stockAOf()) === st1)
+console.log('HAPUS-TRX: rincian barang ikut pulih                  :', (await q(`select count(*)::int n from sale_items where sale_id='${hsId}'`))[0].n === 1)
+
+// transaksi lama (diset 2020) untuk uji bersihkan massal
+await db.exec(`update sales set created_at = timestamptz '2020-03-05 10:00:00+07' where id='${hsId}'`)
+const hs2 = (await sale(1, [{ product_id: A, qty: 1, discount_pct: 0 }], null, 'qris'))[0].r
+await db.exec(`update sales set created_at = timestamptz '2020-03-06 10:00:00+07' where id='${hs2.sale_id}'`)
+const prev = (await as(5, `select sales_purge_preview('2020-03-05','2020-03-06',null) as r`))[0].r
+console.log('HAPUS-TRX: pratinjau massal (2 trx)                   :', prev.count === 2 && Number(prev.total) === Number(hs.total) + Number(hs2.total))
+console.log('HAPUS-TRX: pratinjau ditolak untuk kasir              :', (await call(1, `select sales_purge_preview('2020-03-05','2020-03-06',null)`)).startsWith('ERR'))
+console.log('HAPUS-TRX: kasir ditolak membersihkan data            :', (await call(1, `select sales_purge('2020-03-05','2020-03-06',null,'x',true)`)).startsWith('ERR'))
+console.log('HAPUS-TRX: bersihkan massal (arsip dulu)              :', JSON.stringify((await as(5, `select sales_purge('2020-03-05','2020-03-05',null,'data uji',true) as r`))[0].r))
+console.log('HAPUS-TRX: arsip bertambah, transaksi hilang          :', (await q(`select count(*)::int n from sales_archive where id='${hsId}'`))[0].n === 1 && (await q(`select count(*)::int n from sales where id='${hsId}'`))[0].n === 0)
+console.log('HAPUS-TRX: bersihkan massal (hapus permanen)          :', JSON.stringify((await as(5, `select sales_purge('2020-03-06','2020-03-06',null,'data uji',false) as r`))[0].r))
+console.log('HAPUS-TRX: permanen tidak masuk arsip                 :', (await q(`select count(*)::int n from sales_archive where id='${hs2.sale_id}'`))[0].n === 0 && (await q(`select count(*)::int n from sales where id='${hs2.sale_id}'`))[0].n === 0)
+console.log('HAPUS-TRX: rentang terbalik ditolak                   :', (await call(5, `select sales_purge('2020-03-06','2020-03-05',null,'x',true)`)).startsWith('ERR'))
+console.log('HAPUS-TRX: tercatat di audit log                      :', (await q(`select count(*)::int n from audit_log where action in ('sale.archive','sale.purge','sale.purge_bulk','sale.restore')`))[0].n >= 5)
+
 // status migrasi (dipakai juga untuk panduan pemilik)
 console.log('STATUS:', JSON.stringify(await q(`
  select '002' as migrasi, exists(select 1 from information_schema.columns where table_name='products' and column_name='author') as sudah
@@ -551,4 +587,6 @@ console.log('STATUS:', JSON.stringify(await q(`
  union all select '035', exists(select 1 from pg_indexes where tablename='products' and indexname='products_code_key_idx')
  union all select '036', pg_get_functiondef(to_regprocedure('public.import_products(jsonb,boolean)')::oid) like '%harga di atas ini pasti salah ketik%'
  union all select '037', pg_get_functiondef(to_regprocedure('public.import_members(jsonb,boolean)')::oid) like '%hanya kolom yang ADA di file yang ditimpa%'
-   and pg_get_functiondef(to_regprocedure('public.import_kbs_members(jsonb)')::oid) like '%v_exists := exists%'`)))
+   and pg_get_functiondef(to_regprocedure('public.import_kbs_members(jsonb)')::oid) like '%v_exists := exists%'
+ union all select '038', to_regprocedure('public.sales_archive(uuid,text)') is not null
+   and to_regclass('public.sales_archive') is not null`)))
