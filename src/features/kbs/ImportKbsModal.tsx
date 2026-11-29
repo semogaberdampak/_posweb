@@ -9,6 +9,7 @@ export function ImportKbsModal({ onClose }: { onClose: () => void }) {
   const [fileName, setFileName] = useState('')
   const [parsed, setParsed] = useState<KbsCsvResult | null>(null)
   const [busy, setBusy] = useState(false); const [err, setErr] = useState('')
+  const [progress, setProgress] = useState<{ done: number; total: number } | null>(null)
   const [result, setResult] = useState<KbsImportResult | null>(null)
   const ready = !!parsed && parsed.rows.length > 0
 
@@ -22,11 +23,11 @@ export function ImportKbsModal({ onClose }: { onClose: () => void }) {
   async function run() {
     if (!ready || !parsed) return
     if (!window.confirm(`Impor ${parsed.rows.length.toLocaleString('id-ID')} toko? Kode yang sudah ada akan diperbarui namanya.`)) return
-    setBusy(true); setErr('')
+    setBusy(true); setErr(''); setProgress(null)
     try {
-      setResult(await importKbsMembers(parsed.rows))
+      setResult(await importKbsMembers(parsed.rows, (done, total) => setProgress({ done, total })))
       await qc.invalidateQueries({ queryKey: ['kbs-members'] })
-    } catch (x) { setErr(x instanceof Error ? x.message : 'Gagal mengimpor.') } finally { setBusy(false) }
+    } catch (x) { setErr(x instanceof Error ? x.message : 'Gagal mengimpor.') } finally { setBusy(false); setProgress(null) }
   }
 
   return (
@@ -63,10 +64,17 @@ export function ImportKbsModal({ onClose }: { onClose: () => void }) {
               {parsed.problems.length > 0 && <div className="mt-2 text-text-muted">Baris bermasalah dilewati; sisanya tetap diimpor.</div>}
             </div>
           )}
-          {err && <p role="alert" className="text-sm text-danger">{err}</p>}
+          {err && <p role="alert" className="break-words rounded-2xl bg-danger/15 px-4 py-2 text-sm text-danger">{err}</p>}
+          {busy && progress && progress.total > 0 && (
+            <p className="text-sm text-text-muted">
+              Mengimpor: <b>{progress.done.toLocaleString('id-ID')}</b> dari <b>{progress.total.toLocaleString('id-ID')}</b> baris… Jangan tutup jendela ini.
+            </p>
+          )}
           <div className="flex justify-end gap-2">
-            <button className="btn-ghost" onClick={onClose}>Batal</button>
-            <button className="btn-primary" disabled={!ready || busy} onClick={() => void run()}>{busy ? 'Mengimpor…' : 'Impor'}</button>
+            <button className="btn-ghost" disabled={busy} onClick={onClose}>Batal</button>
+            <button className="btn-primary" disabled={!ready || busy} onClick={() => void run()}>
+              {busy ? (progress ? `Mengimpor ${Math.round((progress.done / progress.total) * 100)}%…` : 'Mengimpor…') : 'Impor'}
+            </button>
           </div>
         </div>
       )}

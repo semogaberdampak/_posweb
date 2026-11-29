@@ -100,6 +100,11 @@ export function parseProductCsv(raw: string): ProductCsvResult {
         res.problems.push(`Baris ${line} (${code}): harga "${val(r, 'price')}" bukan angka (pakai 45000 atau 45.000).`)
         return
       }
+      // batas kolom harga di database (numeric(12,0)); lebih dari ini pasti salah ketik / sel rusak
+      if (p > 999_999_999_999) {
+        res.problems.push(`Baris ${line} (${code}): harga "${val(r, 'price')}" terlalu besar (maksimal 999.999.999.999).`)
+        return
+      }
       price = p
     }
 

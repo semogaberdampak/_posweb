@@ -50,17 +50,26 @@ export async function deleteKbsMember(id: string) {
 
 /**
  * Impor per 1.000 baris supaya satu permintaan tidak melewati batas waktu server.
- * Hasil tiap bagian dijumlahkan.
+ * Hasil tiap bagian dijumlahkan; `onProgress` dipanggil tiap bagian selesai.
  */
-export async function importKbsMembers(rows: KbsRowIn[]): Promise<KbsImportResult> {
+export async function importKbsMembers(rows: KbsRowIn[], onProgress?: (done: number, total: number) => void): Promise<KbsImportResult> {
   const out: KbsImportResult = { rows: 0, inserted: 0, updated: 0, invalid: 0, invalid_sample: [] }
   for (let i = 0; i < rows.length; i += 1000) {
     const part = rows.slice(i, i + 1000)
     const { data, error } = await supabase.rpc('import_kbs_members', { p_rows: part })
-    if (error) throw new Error(msg(error.message))
+    if (error) {
+      const m = (error.message ?? '').trim()
+      if (/timeout|canceling statement/i.test(m))
+        throw new Error(`Server kehabisan waktu saat mengimpor (${out.inserted + out.updated} toko sudah tersimpan). Jalankan migrasi 037, lalu ulangi — kode yang sudah masuk tidak akan ganda.`)
+      if (/could not find the function|does not exist|schema cache/i.test(m))
+        throw new Error('Fungsi impor belum ada di database. Jalankan migrasi 027/029 dan 037 di Supabase (SQL Editor), lalu coba lagi.')
+      throw new Error(msg(m))
+    }
+    if (!data) throw new Error('Server tidak mengembalikan hasil impor. Coba lagi; kode yang sudah masuk tidak akan ganda.')
     const r = data as KbsImportResult
     out.rows += r.rows; out.inserted += r.inserted; out.updated += r.updated; out.invalid += r.invalid
     if (out.invalid_sample.length < 5) out.invalid_sample.push(...r.invalid_sample.slice(0, 5 - out.invalid_sample.length))
+    onProgress?.(Math.min(i + 1000, rows.length), rows.length)
   }
   return out
 }

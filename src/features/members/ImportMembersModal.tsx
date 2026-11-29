@@ -10,6 +10,7 @@ export function ImportMembersModal({ canOverwrite, onClose }: { canOverwrite: bo
   const [parsed, setParsed] = useState<MemberCsvResult | null>(null)
   const [overwrite, setOverwrite] = useState(false)
   const [busy, setBusy] = useState(false); const [err, setErr] = useState('')
+  const [progress, setProgress] = useState<{ done: number; total: number } | null>(null)
   const [result, setResult] = useState<MemberImportResult | null>(null)
   // Baris bermasalah dilewati; impor tetap boleh jalan selama masih ada baris valid.
   const ready = !!parsed && parsed.rows.length > 0
@@ -24,11 +25,11 @@ export function ImportMembersModal({ canOverwrite, onClose }: { canOverwrite: bo
   async function run() {
     if (!ready || !parsed) return
     if (overwrite && !window.confirm(`Nama, status, dan kolom lain yang ada di file akan DITIMPA untuk member yang nomornya sudah ada${parsed.problems.length ? `; ${parsed.problems.length} baris bermasalah dilewati` : ''}. Lanjutkan?`)) return
-    setBusy(true); setErr('')
+    setBusy(true); setErr(''); setProgress(null)
     try {
-      setResult(await importMembers(parsed.rows, overwrite))
+      setResult(await importMembers(parsed.rows, overwrite, (done, total) => setProgress({ done, total })))
       await qc.invalidateQueries({ queryKey: ['members'] })
-    } catch (x) { setErr(x instanceof Error ? x.message : 'Gagal mengimpor.') } finally { setBusy(false) }
+    } catch (x) { setErr(x instanceof Error ? x.message : 'Gagal mengimpor.') } finally { setBusy(false); setProgress(null) }
   }
 
   return (
@@ -70,9 +71,16 @@ export function ImportMembersModal({ canOverwrite, onClose }: { canOverwrite: bo
               {parsed.problems.length > 0 && <div className="mt-2 text-text-muted">Baris bermasalah di atas akan <b>dilewati</b>; sisanya tetap diimpor. Perbaiki file lalu pilih ulang bila ingin baris itu ikut.</div>}
             </div>
           )}
-          {err && <p role="alert" className="text-sm text-danger">{err}</p>}
-          <div className="flex justify-end gap-2"><button className="btn-ghost" onClick={onClose}>Batal</button>
-            <button className="btn-primary" disabled={!ready || busy} onClick={run}>{busy ? 'Mengimpor…' : 'Impor'}</button></div>
+          {err && <p role="alert" className="break-words rounded-2xl bg-danger/15 px-4 py-2 text-sm text-danger">{err}</p>}
+          {busy && progress && progress.total > 0 && (
+            <p className="text-sm text-text-muted">
+              Mengimpor: <b>{progress.done.toLocaleString('id-ID')}</b> dari <b>{progress.total.toLocaleString('id-ID')}</b> baris… Jangan tutup jendela ini.
+            </p>
+          )}
+          <div className="flex justify-end gap-2"><button className="btn-ghost" disabled={busy} onClick={onClose}>Batal</button>
+            <button className="btn-primary" disabled={!ready || busy} onClick={run}>
+              {busy ? (progress ? `Mengimpor ${Math.round((progress.done / progress.total) * 100)}%…` : 'Mengimpor…') : 'Impor'}
+            </button></div>
         </div>
       )}
     </Modal>

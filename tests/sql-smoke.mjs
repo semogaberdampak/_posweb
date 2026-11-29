@@ -282,6 +282,12 @@ console.log('PRODUK-IMPOR: indeks kode tanpa beda huruf            :', (await q(
 console.log('PRODUK-IMPOR: impor tetap jalan setelah indeks        :', await impP(5, [{ code: 'C7', name: 'Buku G', price: 12000 }], false))
 console.log('PRODUK-IMPOR: kode kecil/besar tetap dianggap sama    :', await impP(5, [{ code: 'c7', name: 'Buku G Baru', price: 13000 }], true), '| baris sama:', (await q(`select count(*)::int n from products where upper(btrim(code))='C7'`))[0].n === 1)
 
+// ===== uji 036: satu baris bermasalah tidak menggagalkan seluruh impor produk =====
+await run('036', sql('supabase/manual_migrations/036_import_products_safe_rows.sql'))
+await run('036 ulang (idempoten)', sql('supabase/manual_migrations/036_import_products_safe_rows.sql'))
+console.log('PRODUK-IMPOR: harga > batas kolom, baris itu saja ditolak:', await impP(5, [{ code: 'C8', name: 'Buku H', price: 12000 }, { code: 'C9', name: 'Rusak', price: 11000000000000 }], false), '| C8 tetap masuk:', (await q(`select count(*)::int n from products where code='C8'`))[0].n === 1)
+console.log('PRODUK-IMPOR: timpa dengan harga > batas tidak merusak   :', await impP(5, [{ code: 'C1', name: 'Buku C', price: 99999999999999 }], true), '| harga C1 tetap:', (await q(`select price from products where code='C1'`))[0].price)
+
 // ===== uji 024: urutan menu global =====
 await run('024', sql('supabase/manual_migrations/024_app_settings_nav_order.sql'))
 await run('024 ulang (idempoten)', sql('supabase/manual_migrations/024_app_settings_nav_order.sql'))
@@ -506,6 +512,15 @@ console.log('ID KARYAWAN: tulis langsung tabel ditolak            :', await (asy
 await empSet(5, U(1), '2341')
 console.log('ID KARYAWAN: tercatat di audit log                   :', (await q(`select count(*)::int n from audit_log where action='user.employee_no'`))[0].n >= 3)
 
+// ===== uji 037: impor member & KBS tahan satu baris rusak =====
+await run('037', sql('supabase/manual_migrations/037_import_members_safe_rows.sql'))
+await run('037 ulang (idempoten)', sql('supabase/manual_migrations/037_import_members_safe_rows.sql'))
+console.log('MEMBER-IMPOR: status tidak sah hanya melewati baris itu  :', await impM([{ member_no: 'M-201', name: 'Ani' }, { member_no: 'M-202', name: 'Budi', is_active: 'bukan-boolean' }], false), '| M-201 masuk:', (await q(`select count(*)::int n from members where member_no='M-201'`))[0].n === 1)
+console.log('MEMBER-IMPOR: saldo tidak sah hanya melewati baris itu   :', await impM([{ member_no: 'M-203', name: 'Citra', saldo: '99999999999999' }, { member_no: 'M-204', name: 'Dewi', saldo: '8.450' }], false), '| M-204 masuk:', (await q(`select count(*)::int n from members where member_no='M-204'`))[0].n === 1)
+console.log('MEMBER-IMPOR: timpa tetap jalan setelah baris rusak      :', await impM([{ member_no: 'M-201', name: 'Ani Baru' }, { member_no: 'M-204', name: 'Dewi', saldo: 'x' }], true), '| nama M-201:', (await q(`select name from members where member_no='M-201'`))[0].name)
+console.log('KBS-IMPOR: status tidak sah hanya melewati baris itu     :', await kbsImport(5, [{ code: 'Z1', name: 'Toko Satu' }, { code: 'Z2', name: 'Toko Dua', is_active: 'x' }]), '| Z1 masuk:', (await q(`select count(*)::int n from kbs_members where code='Z1'`))[0].n === 1)
+console.log('KBS-IMPOR: timpa (upsert) nama toko tetap jalan          :', await kbsImport(5, [{ code: 'Z1', name: 'Toko Satu Baru' }]), '| nama:', (await q(`select name from kbs_members where code='Z1'`))[0].name)
+
 // status migrasi (dipakai juga untuk panduan pemilik)
 console.log('STATUS:', JSON.stringify(await q(`
  select '002' as migrasi, exists(select 1 from information_schema.columns where table_name='products' and column_name='author') as sudah
@@ -533,4 +548,7 @@ console.log('STATUS:', JSON.stringify(await q(`
  union all select '032', to_regprocedure('public.sales_by_cashier(date,date,uuid)') is not null
  union all select '033', to_regprocedure('public.po_save(uuid,uuid,text,date,text,jsonb)') is not null
  union all select '034', exists(select 1 from information_schema.columns where table_name='profiles' and column_name='employee_no')
- union all select '035', exists(select 1 from pg_indexes where tablename='products' and indexname='products_code_key_idx')`)))
+ union all select '035', exists(select 1 from pg_indexes where tablename='products' and indexname='products_code_key_idx')
+ union all select '036', pg_get_functiondef(to_regprocedure('public.import_products(jsonb,boolean)')::oid) like '%harga di atas ini pasti salah ketik%'
+ union all select '037', pg_get_functiondef(to_regprocedure('public.import_members(jsonb,boolean)')::oid) like '%hanya kolom yang ADA di file yang ditimpa%'
+   and pg_get_functiondef(to_regprocedure('public.import_kbs_members(jsonb)')::oid) like '%v_exists := exists%'`)))

@@ -105,9 +105,39 @@ export async function setActivePeriod(id: string, from: string | null, until: st
 
 export type MemberImportResult = { inserted: number; updated: number; skipped: number; invalid: number; invalid_sample: string[] }
 
-/** mode timpa = perbarui nama/status/kolom lain yang ada di file (butuh hak Ubah). */
-export async function importMembers(rows: MemberRowIn[], overwrite: boolean): Promise<MemberImportResult> {
-  const { data, error } = await supabase.rpc('import_members', { p_rows: rows, p_overwrite: overwrite })
-  if (error) throw new Error(msg(error.message))
-  return data as MemberImportResult
+/** Jumlah baris per kiriman: satu file besar dalam satu permintaan bisa melewati batas waktu server. */
+export const MEMBER_IMPORT_CHUNK = 500
+
+function importError(err: { message?: string }, saved: number): Error {
+  const m = (err.message ?? '').trim()
+  if (/forbidden/i.test(m)) return new Error('Anda tidak punya izin mengimpor data member.')
+  if (/could not find the function|does not exist|schema cache/i.test(m))
+    return new Error('Fungsi impor belum ada di database. Jalankan migrasi 021 dan 037 di Supabase (SQL Editor), lalu coba lagi.')
+  if (/timeout|canceling statement/i.test(m))
+    return new Error(`Server kehabisan waktu saat mengimpor (${saved} baris sudah tersimpan). Jalankan migrasi 037, lalu ulangi — nomor yang sudah masuk tidak akan ganda.`)
+  return new Error(msg(m))
+}
+
+/**
+ * mode timpa = perbarui nama/status/kolom lain yang ada di file (butuh hak Ubah).
+ * Dikirim bertahap per 500 baris; `onProgress` dipanggil tiap tahap selesai.
+ */
+export async function importMembers(
+  rows: MemberRowIn[], overwrite: boolean, onProgress?: (done: number, total: number) => void,
+): Promise<MemberImportResult> {
+  const total = rows.length
+  const sum: MemberImportResult = { inserted: 0, updated: 0, skipped: 0, invalid: 0, invalid_sample: [] }
+  for (let i = 0; i < total; i += MEMBER_IMPORT_CHUNK) {
+    const { data, error } = await supabase.rpc('import_members', { p_rows: rows.slice(i, i + MEMBER_IMPORT_CHUNK), p_overwrite: overwrite })
+    if (error) throw importError(error, sum.inserted + sum.updated)
+    if (!data) throw new Error('Server tidak mengembalikan hasil impor. Coba lagi; nomor yang sudah masuk tidak akan ganda.')
+    const r = data as MemberImportResult
+    sum.inserted += r.inserted ?? 0
+    sum.updated += r.updated ?? 0
+    sum.skipped += r.skipped ?? 0
+    sum.invalid += r.invalid ?? 0
+    if (r.invalid_sample?.length) sum.invalid_sample = [...sum.invalid_sample, ...r.invalid_sample].slice(0, 10)
+    onProgress?.(Math.min(i + MEMBER_IMPORT_CHUNK, total), total)
+  }
+  return sum
 }
