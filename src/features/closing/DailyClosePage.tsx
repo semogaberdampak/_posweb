@@ -60,6 +60,7 @@ export default function DailyClosePage() {
       qc.setQueryData(['daily-close-summary', branchId, date], d)
       qc.invalidateQueries({ queryKey: ['daily-closings', branchId] })
       qc.invalidateQueries({ queryKey: ['daily-close-cashier', branchId, date] })
+      qc.invalidateQueries({ queryKey: ['closing-status'] }) // chip "belum ditutup" di Rekap Penjualan ikut hilang
       setConfirming(false); setCash(''); setNote('')
     },
   })

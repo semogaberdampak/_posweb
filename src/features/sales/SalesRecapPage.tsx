@@ -42,6 +42,7 @@ export default function SalesRecapPage() {
     queryKey: ['closing-status', rg.from, rg.to, branchArg],
     queryFn: () => fetchClosingStatus(rg.from, rg.to, branchArg),
     enabled: seeClosing && !periodErr,
+    refetchOnMount: 'always', // status tutup kasir harus segar saat kembali dari halaman Tutup Kasir
   })
   const { data: byCashier = [] } = useQuery({
     queryKey: ['sales-by-cashier', rg.from, rg.to, branchArg],
