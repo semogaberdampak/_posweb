@@ -74,7 +74,7 @@ async function invokeFn(name: string, body: Record<string, unknown>, fallback: s
 }
 
 /** Membuat akun login butuh kunci rahasia, jadi dikerjakan Edge Function `create-user` (lihat supabase/functions). */
-export const createUser = (body: { full_name: string; username: string; password: string; role_id: string; branch_id: string | null }) =>
+export const createUser = (body: { full_name: string; username: string; password: string; role_id: string; branch_id: string | null; employee_no?: string | null }) =>
   invokeFn('create-user', body, 'Gagal membuat pengguna. Pastikan fungsi create-user sudah dipasang di Supabase.')
 
 /** Hanya superadmin (dicek di Edge Function `reset-password`). */

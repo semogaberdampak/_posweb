@@ -38,11 +38,14 @@ Deno.serve(async (req) => {
   const password = String(b.password ?? ''), role_id = String(b.role_id ?? '')
   // "Global" = branch_id kosong/null (hanya untuk role lintas cabang); kasir wajib punya cabang.
   const branch_id = String(b.branch_id ?? '').trim()
+  // ID karyawan (opsional) dicetak di baris Kasir pada struk. Aturan sama dengan RPC set_user_employee_no (034).
+  const employee_no = String(b.employee_no ?? '').trim().toUpperCase()
   if (!full_name || full_name.length > 100) return json(400, { error: 'Nama wajib diisi (maks. 100 karakter)' })
   if (!USERNAME.test(username)) return json(400, { error: 'Username 2–40 karakter: huruf kecil, angka, titik, strip, garis bawah' })
   if (password.length < 8 || password.length > 20) return json(400, { error: 'Kata sandi 8–20 karakter' })
   if (!UUID.test(role_id)) return json(400, { error: 'Role tidak valid' })
   if (branch_id && !UUID.test(branch_id)) return json(400, { error: 'Cabang tidak valid' })
+  if (employee_no && !/^[A-Z0-9._/-]{1,40}$/.test(employee_no)) return json(400, { error: 'ID karyawan 1–40 karakter: huruf, angka, titik, strip, garis bawah, atau garis miring' })
 
   const admin = createClient(url, Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')!, { auth: { persistSession: false } })
   const { data: role } = await admin.from('roles').select('name,all_branches').eq('id', role_id).maybeSingle()
@@ -57,9 +60,16 @@ Deno.serve(async (req) => {
   const { data: created, error: e1 } = await admin.auth.admin.createUser({ email, password, email_confirm: true })
   if (e1 || !created.user) return json(400, { error: /already|registered/i.test(e1?.message ?? '') ? 'Email sudah terdaftar' : 'Gagal membuat akun' })
 
-  const { error: e2 } = await admin.from('profiles').insert({ id: created.user.id, full_name, branch_id: branch_id || null, role_id, is_active: true })
-  if (e2) { await admin.auth.admin.deleteUser(created.user.id); return json(500, { error: 'Gagal membuat profil; akun dibatalkan' }) }
+  const profile: Record<string, unknown> = { id: created.user.id, full_name, branch_id: branch_id || null, role_id, is_active: true }
+  if (employee_no) profile.employee_no = employee_no // hanya dikirim bila diisi: akun lama tetap jalan walau kolomnya belum ada
+  const { error: e2 } = await admin.from('profiles').insert(profile)
+  if (e2) {
+    await admin.auth.admin.deleteUser(created.user.id)
+    return json(500, { error: /employee_no/.test(e2.message)
+      ? 'Kolom ID karyawan belum ada di database. Jalankan migrasi 034 di Supabase, lalu coba lagi (akun dibatalkan).'
+      : 'Gagal membuat profil; akun dibatalkan' })
+  }
 
-  await admin.from('audit_log').insert({ actor_id: me.user?.id ?? null, action: 'user.create', entity: 'profiles', entity_id: created.user.id, detail: { email, role: role.name, branch: branch_id || 'GLOBAL' } })
+  await admin.from('audit_log').insert({ actor_id: me.user?.id ?? null, action: 'user.create', entity: 'profiles', entity_id: created.user.id, detail: { email, role: role.name, branch: branch_id || 'GLOBAL', employee_no: employee_no || null } })
   return json(200, { id: created.user.id })
 })

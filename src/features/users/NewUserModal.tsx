@@ -8,7 +8,7 @@ export function NewUserModal({ roles, branches, onClose }: { roles: Role[]; bran
   const allowed = roles.filter((r) => r.name !== 'superadmin') // superadmin dibuat manual lewat SQL
   // Role lintas cabang (all_branches) bawaannya "Global" (branch_id kosong); kasir wajib pilih cabang.
   const defRole = allowed[0]
-  const [f, setF] = useState({ full_name: '', username: '', password: '', role_id: defRole?.id ?? '', branch_id: defRole?.all_branches ? '' : branches[0]?.id ?? '' })
+  const [f, setF] = useState({ full_name: '', username: '', password: '', role_id: defRole?.id ?? '', branch_id: defRole?.all_branches ? '' : branches[0]?.id ?? '', employee_no: '' })
   const [err, setErr] = useState(''); const [busy, setBusy] = useState(false)
   const set = (k: keyof typeof f) => (e: { target: { value: string } }) => setF((x) => ({ ...x, [k]: e.target.value }))
   const selRole = allowed.find((r) => r.id === f.role_id)
@@ -23,9 +23,11 @@ export function NewUserModal({ roles, branches, onClose }: { roles: Role[]; bran
     if (!/^[a-z0-9._-]{2,40}$/.test(f.username)) return setErr('Username 2–40 karakter: huruf kecil, angka, titik, strip, garis bawah.')
     if (f.password.length < 8) return setErr('Kata sandi minimal 8 karakter.')
     if (needsBranch && !f.branch_id) return setErr('Pilih cabang untuk role ini (hanya role lintas cabang yang boleh Global).')
+    const emp = f.employee_no.trim().toUpperCase()
+    if (emp && !/^[A-Z0-9._/-]{1,40}$/.test(emp)) return setErr('ID karyawan 1–40 karakter: huruf, angka, titik, strip, garis bawah, atau garis miring.')
     setBusy(true); setErr('')
     try {
-      await createUser({ ...f, username: f.username.trim().toLowerCase(), branch_id: f.branch_id || null })
+      await createUser({ ...f, username: f.username.trim().toLowerCase(), branch_id: f.branch_id || null, employee_no: emp || null })
       await qc.invalidateQueries({ queryKey: ['users'] }); onClose()
     }
     catch (x) { setErr(x instanceof Error ? x.message : 'Gagal.') } finally { setBusy(false) }
@@ -48,6 +50,11 @@ export function NewUserModal({ roles, branches, onClose }: { roles: Role[]; bran
           <span className="mt-1 block text-xs text-text-muted">{needsBranch
             ? 'Kasir hanya melihat dan menjual dari cabang ini.'
             : 'Global = bisa memakai semua cabang lewat pemilih “Cabang aktif” di header.'}</span>
+        </label>
+        <label className="block text-sm">ID karyawan (boleh dikosongkan)
+          <input className="input mt-1" placeholder="mis. 2341" value={f.employee_no} maxLength={40}
+            onChange={(e) => setF((x) => ({ ...x, employee_no: e.target.value.toUpperCase() }))} />
+          <span className="mt-1 block text-xs text-text-muted">Ini yang tercetak di baris Kasir pada struk. Nama kasir ikut tercetak bila dicentang di Pengaturan → tab Format Nota.</span>
         </label>
         {err && <p role="alert" className="text-sm text-danger">{err}</p>}
         <div className="flex justify-end gap-2 pt-2"><button type="button" className="btn-ghost" onClick={onClose}>Batal</button><button className="btn-primary" disabled={busy || !f.role_id || (needsBranch && !f.branch_id)}>{busy ? 'Membuat…' : 'Buat pengguna'}</button></div>
