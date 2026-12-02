@@ -20,6 +20,21 @@ t('judul alternatif "produk id"/"prod Desc"', (() => {
   return x.rows[0]?.code === '1115AX0126' && x.rows[0].name === 'Buku Panjang' && x.rows[0].price === 25000
 })(), JSON.stringify(r))
 
+t('nama produk diambil dari kolom F (Prod Nama Pnjng)', (() => {
+  const x = parseProductCsv('produk id,prod Desc,c,d,e,Prod Nama Pnjng,harga\n1115AX0126,Buku Pendek,x,y,z,Buku Panjang Sekali,25000\n')
+  return x.rows[0]?.name === 'Buku Panjang Sekali' && x.rows[0].price === 25000
+})(), JSON.stringify(parseProductCsv('produk id,prod Desc,c,d,e,Prod Nama Pnjng,harga\n1115AX0126,Buku Pendek,x,y,z,Buku Panjang Sekali,25000\n').rows))
+
+t('kolom F kosong -> nama dari kolom Nama', (() => {
+  const x = parseProductCsv('kode,prod Desc,c,d,e,Prod Nama Pnjng\nA1,Buku Pendek,x,y,z,\n')
+  return x.rows[0]?.name === 'Buku Pendek' && x.problems.length === 0
+})(), '')
+
+t('tanpa judul nama -> kolom F (kolom ke-6) dipakai', (() => {
+  const x = parseProductCsv('kode,qty,c,d,e,judul_bebas\nA1,1,x,y,z,Nama dari F\n')
+  return x.rows[0]?.name === 'Nama dari F' && x.problems.length === 0
+})(), '')
+
 t('harga Rp & ribuan titik', parsePrice('Rp 45.000') === 45000 && parsePrice('1.234.567') === 1234567, '')
 t('harga desimal koma dibulatkan', parsePrice('45.000,50') === 45001 && parsePrice('45000,4') === 45000, '')
 t('harga sel kosong = tidak diisi', parsePrice('  ') === null && parseProductCsv('kode,nama,harga\nA1,Buku,\n').rows[0]?.price === undefined)

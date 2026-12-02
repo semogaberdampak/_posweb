@@ -2,6 +2,7 @@
  * Pembaca CSV produk untuk impor dari aplikasi (kolom: kode, nama, harga, pengarang, status).
  * Pemisah koma / titik koma / tab dideteksi otomatis (Excel Indonesia menyimpan CSV dengan titik koma).
  * Harga menerima format Indonesia: 45000 / 45.000 / 45.000,00 / Rp 45.000.
+ * NAMA PRODUK diambil dari kolom F file (nama panjang); bila kolom F kosong/tidak ada, dipakai kolom Nama.
  */
 export type ProductRowIn = { code: string; name: string; price?: number; author?: string; is_active?: boolean }
 export type ProductCsvResult = { rows: ProductRowIn[]; problems: string[]; duplicates: string[]; inactive: number }
@@ -30,6 +31,11 @@ const HEADS: Record<string, string[]> = {
   author: ['pengarang', 'author', 'penulis'],
   active: ['status', 'aktif', 'active', 'is_active'],
 }
+/**
+ * Kolom F file Excel sumber = "Prod Nama Pnjng" (nama panjang, tidak terpotong 24 huruf).
+ * Bila kolom ini ada, isinya yang dipakai sebagai nama produk (permintaan pemilik).
+ */
+const LONG_NAME_HEADS = ['prod nama pnjng', 'prod nama panjang', 'nama pnjng', 'nama panjang', 'namapanjang', 'long name']
 const SCI = /^\d+([.,]\d+)?e[+-]?\d+$/i // angka yang dirusak Excel menjadi notasi ilmiah
 const ACTIVE_YES = ['y', 'ya', 'yes', '1', 'true', 'aktif', 'a']
 const ACTIVE_NO = ['n', 'tidak', 'no', '0', 'false', 'nonaktif', 'non-aktif']
@@ -52,7 +58,8 @@ export function parsePrice(raw: string): number | null | 'bad' {
 
 /**
  * Membaca file produk. Kolom wajib: kode + nama (judul kolom boleh "Kode"/"Kode Produk"/"produk id" dan
- * "Nama"/"Nama Produk"/"prod Desc"). Harga, pengarang, dan status opsional; baris tanpa harga tetap
+ * "Nama"/"Nama Produk"/"prod Desc"). Untuk NAMA, kolom F ("Prod Nama Pnjng") didahulukan bila ada.
+ * Harga, pengarang, dan status opsional; baris tanpa harga tetap
  * dikirim apa adanya (server menolak produk BARU tanpa harga, tetapi baris itu bisa memperbarui nama).
  */
 export function parseProductCsv(raw: string): ProductCsvResult {
@@ -73,19 +80,30 @@ export function parseProductCsv(raw: string): ProductCsvResult {
     res.problems.push('Baris pertama harus berisi judul kolom kode ("Kode" / "Kode Produk").')
     return res
   }
-  if (idx.name < 0) {
-    res.problems.push('Baris pertama harus berisi judul kolom nama ("Nama" / "Nama Produk").')
+  // Kolom nama yang dipakai: kolom F (nama panjang) bila ada; cadangannya kolom "Nama"/"prod Desc".
+  const longNameIdx = head.findIndex((h) => LONG_NAME_HEADS.includes(h))
+  const shortNameIdx = idx.name
+  let nameIdx = longNameIdx >= 0 ? longNameIdx : shortNameIdx
+  if (nameIdx < 0) {
+    // Tanpa judul nama sama sekali: pakai kolom F (kolom ke-6) bila judulnya bukan kolom lain yang dikenal.
+    const known = new Set(Object.values(HEADS).flat())
+    if (head.length >= 6 && !known.has(head[5])) nameIdx = 5
+  }
+  if (nameIdx < 0) {
+    res.problems.push('Baris pertama harus berisi judul kolom nama ("Nama" / "Nama Produk" / kolom F "Prod Nama Pnjng").')
     return res
   }
   if (table.length - 1 > 50000) { res.problems.push('Maksimal 50.000 baris per file.'); return res }
 
   const val = (r: string[], key: string) => (idx[key] >= 0 ? (r[idx[key]] ?? '').trim() : '')
+  const cellAt = (r: string[], i: number) => (i >= 0 ? (r[i] ?? '').trim() : '')
   const seen = new Set<string>(), dup = new Set<string>()
 
   table.slice(1).forEach((r, k) => {
     const line = k + 2
     const code = val(r, 'code')
-    const name = val(r, 'name')
+    // Nama dari kolom F; bila sel F kosong, coba kolom Nama biasa sebelum baris dianggap rusak.
+    const name = cellAt(r, nameIdx) || cellAt(r, shortNameIdx)
     if (!code) { res.problems.push(`Baris ${line}: kode produk kosong.`); return }
     if (code.length > 40) { res.problems.push(`Baris ${line} (${code}): kode lebih dari 40 huruf.`); return }
     if (!name) { res.problems.push(`Baris ${line} (${code}): nama produk kosong.`); return }
