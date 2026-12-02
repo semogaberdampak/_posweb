@@ -80,15 +80,16 @@ export function parseProductCsv(raw: string): ProductCsvResult {
     res.problems.push('Baris pertama harus berisi judul kolom kode ("Kode" / "Kode Produk").')
     return res
   }
-  // Kolom nama yang dipakai: kolom F (nama panjang) bila ada; cadangannya kolom "Nama"/"prod Desc".
+  // Kolom nama yang dipakai: kolom F (nama panjang) SELALU didahulukan bila ada;
+  // cadangannya kolom "Nama"/"prod Desc" (dan sel F yang kosong per baris).
   const longNameIdx = head.findIndex((h) => LONG_NAME_HEADS.includes(h))
   const shortNameIdx = idx.name
-  let nameIdx = longNameIdx >= 0 ? longNameIdx : shortNameIdx
-  if (nameIdx < 0) {
-    // Tanpa judul nama sama sekali: pakai kolom F (kolom ke-6) bila judulnya bukan kolom lain yang dikenal.
-    const known = new Set(Object.values(HEADS).flat())
-    if (head.length >= 6 && !known.has(head[5])) nameIdx = 5
-  }
+  const known = new Set(Object.values(HEADS).flat())
+  let nameIdx = longNameIdx
+  // Judul kolom F tidak dikenal tetapi kolomnya ada → tetap pakai kolom ke-6,
+  // asalkan judulnya bukan kolom lain yang sudah dikenal (kode/harga/pengarang/status).
+  if (nameIdx < 0 && head.length >= 6 && !known.has(head[5])) nameIdx = 5
+  if (nameIdx < 0) nameIdx = shortNameIdx
   if (nameIdx < 0) {
     res.problems.push('Baris pertama harus berisi judul kolom nama ("Nama" / "Nama Produk" / kolom F "Prod Nama Pnjng").')
     return res

@@ -52,7 +52,7 @@ export function ImportProductsModal({ canOverwrite, onClose }: { canOverwrite: b
           <p className="text-sm text-text-muted">
             Kolom wajib: <b>Kode</b> dan <b>Nama</b>. Kolom lain opsional: <b>Harga</b>, <b>Pengarang</b>,
             <b> Status</b> (Y/N). Harga boleh ditulis <b>45000</b> atau <b>45.000</b>.
-            <b> Nama produk diambil dari kolom F</b> file (nama panjang); bila kosong, dipakai kolom Nama biasa.
+            <b> Nama produk SELALU diambil dari kolom F</b> file (nama panjang); bila sel F kosong, dipakai kolom Nama biasa.
             Di Excel: Simpan sebagai → CSV. Format kolom kode sebagai Teks agar kode tidak rusak.
             Impor ini TIDAK mengubah stok maupun harga beli.
           </p>

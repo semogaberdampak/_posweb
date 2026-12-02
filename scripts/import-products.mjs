@@ -56,6 +56,12 @@ const headers = []
 ws.getRow(1).eachCell({ includeEmpty: true }, (c, i) => { headers[i] = str(cell(c.value)) ?? `kolom_${i}` })
 const skip = new Set(Object.values(COL))
 
+// Nama produk diambil dari kolom F ("Prod Nama Pnjng" = nama panjang), sama dengan impor CSV di aplikasi.
+// Judul kolom dikenali lebih dulu; bila judulnya tidak dikenal, kolom ke-6 yang dipakai.
+const normHead = (s) => String(s ?? '').toLowerCase().replace(/\s+/g, ' ').trim()
+const LONG_NAME_HEADS = ['prod nama pnjng', 'prod nama panjang', 'nama pnjng', 'nama panjang', 'namapanjang', 'long name']
+const longNameCol = (() => { const i = headers.findIndex((h) => LONG_NAME_HEADS.includes(normHead(h))); return i > 0 ? i : 6 })()
+
 const rows = [], review = [], seen = new Set(), costsByCode = new Map(), stockByCode = new Map()
 let dup = 0
 for (let r = 2; r <= ws.rowCount; r++) {
@@ -66,8 +72,8 @@ for (let r = 2; r <= ws.rowCount; r++) {
   seen.add(code)
 
   const issues = []
-  let name = str(cell(row.getCell(COL.name).value))
-  if (!name) { name = str(cell(row.getCell(6).value)) ?? '(tanpa nama)'; issues.push('Nama kosong (dipakai nama panjang/placeholder)') }
+  let name = str(cell(row.getCell(longNameCol).value)) || str(cell(row.getCell(COL.name).value))
+  if (!name) { name = '(tanpa nama)'; issues.push('Nama kosong (kolom F dan kolom Nama kosong)') }
   const rawPrice = cell(row.getCell(COL.price).value)
   let price = parsePrice(rawPrice)
   let active = str(cell(row.getCell(headers.indexOf('Status')).value))?.toUpperCase() !== 'N'

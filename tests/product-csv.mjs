@@ -25,6 +25,11 @@ t('nama produk diambil dari kolom F (Prod Nama Pnjng)', (() => {
   return x.rows[0]?.name === 'Buku Panjang Sekali' && x.rows[0].price === 25000
 })(), JSON.stringify(parseProductCsv('produk id,prod Desc,c,d,e,Prod Nama Pnjng,harga\n1115AX0126,Buku Pendek,x,y,z,Buku Panjang Sekali,25000\n').rows))
 
+t('judul kolom F tak dikenal + ada kolom Nama -> tetap kolom F', (() => {
+  const x = parseProductCsv('kode,nama,c,d,e,Nama Lengkap Produk\nA1,Buku Pendek,x,y,z,Buku Panjang Sekali\n')
+  return x.rows[0]?.name === 'Buku Panjang Sekali' && x.problems.length === 0
+})(), JSON.stringify(parseProductCsv('kode,nama,c,d,e,Nama Lengkap Produk\nA1,Buku Pendek,x,y,z,Buku Panjang Sekali\n').rows))
+
 t('kolom F kosong -> nama dari kolom Nama', (() => {
   const x = parseProductCsv('kode,prod Desc,c,d,e,Prod Nama Pnjng\nA1,Buku Pendek,x,y,z,\n')
   return x.rows[0]?.name === 'Buku Pendek' && x.problems.length === 0
